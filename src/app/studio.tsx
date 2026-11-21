@@ -19,13 +19,11 @@ import {
   bilinearField,
   fieldQuality,
   isAmbiguous,
-  generateField,
   hexToLab,
   labToHex,
-  OPEN_MOOD,
+  surpriseCornersV2,
   quantizeField,
   resampleField,
-  Rng,
   type Lab,
 } from "@/engine";
 import MiniBoard from "@/components/MiniBoard";
@@ -51,6 +49,7 @@ const GRID_PRESETS = [
   { label: "10 × 14", cols: 10, rows: 14 },
 ] as const;
 
+/** Placeholder behind image mode before an image is picked. New corner gradients start from a fresh surprise instead. */
 const DEFAULT_CORNERS: [string, string, string, string] = [
   "#E5B95C", // warm gold, TL
   "#B48CD9", // soft violet, TR
@@ -131,16 +130,12 @@ function sampleImage(file: File): Promise<string[]> {
   });
 }
 
-/** Four engine-quality corners: the generator's own taste, as a start. */
+/**
+ * Four corners from the engine v2 palette (any hue family, tuned to each
+ * hue's own limit), checked as a real board so the start is always playable.
+ */
 function surpriseCorners(seed: number): string[] {
-  const f = generateField(new Rng(seed), {
-    cols: 7,
-    rows: 9,
-    step: 0.06,
-    twist: [0.3, 0.8],
-    mood: OPEN_MOOD,
-  });
-  return f.corners.map(labToHex);
+  return surpriseCornersV2(seed).map(labToHex);
 }
 
 const HUE_NAMES: Array<[number, string]> = [
@@ -318,7 +313,8 @@ function StudioWeb() {
 
   const [mode, setMode] = useState<"corners" | "image">("corners");
   const [name, setName] = useState("");
-  const [corners, setCorners] = useState<string[]>([...DEFAULT_CORNERS]);
+  // Every new gradient starts from a fresh engine v2 palette, not the same four colors.
+  const [corners, setCorners] = useState<string[]>(() => surpriseCorners(Date.now() >>> 0));
   const [imageCanonical, setImageCanonical] = useState<string[] | null>(null);
   const [grid, setGrid] = useState<{ label: string; cols: number; rows: number }>(
     GRID_PRESETS[1],

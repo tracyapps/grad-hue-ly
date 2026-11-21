@@ -26,7 +26,35 @@ import {
   stepFor,
 } from "./difficulty";
 import { CHAPTER_MOODS } from "./palettes";
-import { hexToLab, inGamut } from "./color";
+import { hexToLab, inGamut, deltaP } from "./color";
+import { checkBoard, rectLayout, allowance, surpriseCornersV2, eyeStep, type V2Report } from "./v2";
+import type { Puzzle } from "./puzzle";
+
+/**
+ * Engine v2's fairness bar, on the FINAL hex colors (what the screen shows):
+ * no touching look-alikes, no far-apart twins, every color distinct, never
+ * starts solved, nothing too dark, and at most a few eye-weak or creased
+ * tiles (`eyeSlack` loosens the eye-weak share for the very biggest boards,
+ * where the screen's gamut physically limits contrast).
+ */
+function expectFair(p: Puzzle, eyeSlack = 0): V2Report {
+  const n = p.cols * p.rows;
+  const labs = p.colors.map(hexToLab);
+  const L = rectLayout(p.cols, p.rows);
+  const r = checkBoard(labs, L);
+  const a = allowance(n);
+  expect(p.colors).toHaveLength(n);
+  expect(new Set(p.colors).size).toBe(n);
+  expect(isSolved(p.placement)).toBe(false);
+  // Large boards may have some "free" pairs (a swap already counts as solved).
+  expect(r.lookalikes).toBeLessThanOrEqual(a.lookalikes);
+  expect(r.twins).toBe(0);
+  expect(r.creased).toBeLessThanOrEqual(a.creased);
+  expect(r.eyeWeak).toBeLessThanOrEqual(a.eyeWeak + Math.ceil(eyeSlack * n));
+  if (a.lookalikes === 0) for (const [i, j] of L.adj) expect(deltaP(labs[i], labs[j])).toBeGreaterThan(0.02);
+  for (const c of labs) expect(c.l).toBeGreaterThan(0.27);
+  return r;
+}
 
 describe("Rng", () => {
   it("is deterministic for a given seed", () => {
@@ -190,32 +218,15 @@ describe("puzzle generation", () => {
     expect(generateLevel(42, 999)).not.toEqual(generateLevel(42));
   });
 
-  it("every level 1–400 is fair: even, jump-free, twin-free, distinct", () => {
-    for (let level = 1; level <= 400; level++) {
-      const puzzle = generateLevel(level);
-      const n = puzzle.cols * puzzle.rows;
-      expect(puzzle.colors).toHaveLength(n);
-      expect(new Set(puzzle.colors).size).toBe(n);
-      expect(isSolved(puzzle.placement)).toBe(false);
-      const q = fieldQuality(puzzle.colors.map(hexToLab), puzzle.cols, puzzle.rows);
-      // What the screen shows (after 8-bit quantization):
-      expect(q.evenness).toBeLessThan(1.35); // no row/column has uneven steps
-      expect(q.kink).toBeLessThan(0.3); // no jumps
-      expect(q.twin).toBeGreaterThan(1); // no two far-apart tiles look alike
-      expect(q.minStep).toBeGreaterThan(0.027); // every neighbor visibly different
-    }
-  });
+  it("every level 1–400 is fair (engine v2 bar, on final hex colors)", () => {
+    for (let level = 1; level <= 400; level++) expectFair(generateLevel(level));
+  }, 60_000);
 
   it("other worlds are just as fair", () => {
     for (const world of [1, 77, 4242]) {
-      for (let level = 1; level <= 300; level += 7) {
-        const p = generateLevel(level, world);
-        const q = fieldQuality(p.colors.map(hexToLab), p.cols, p.rows);
-        expect(q.twin).toBeGreaterThan(1);
-        expect(q.evenness).toBeLessThan(1.35);
-      }
+      for (let level = 1; level <= 300; level += 7) expectFair(generateLevel(level, world));
     }
-  });
+  }, 60_000);
 
   it("level one is a small, clear board", () => {
     const p1 = generateLevel(1);
@@ -234,10 +245,8 @@ describe("puzzle generation", () => {
     const z = generateZen(5, { size: "grand", subtlety: "ethereal" });
     expect(z).toEqual(generateZen(5, { size: "grand", subtlety: "ethereal" }));
     expect(zenParams({ size: "grand" }).cols).toBe(10);
-    for (let nonce = 0; nonce < 20; nonce++) {
-      const p = generateZen(nonce, { size: "grand", subtlety: "ethereal" });
-      expect(fieldQuality(p.colors.map(hexToLab), p.cols, p.rows).twin).toBeGreaterThan(1);
-    }
+    for (let nonce = 0; nonce < 20; nonce++) expectFair(generateZen(nonce, { size: "grand", subtlety: "ethereal" }));
+    for (let d = 1; d <= 28; d++) expectFair(generateToday(`2026-02-${String(d).padStart(2, "0")}`));
   });
 
   it("a hand-made params object works (the onboarding teach board)", () => {
@@ -285,14 +294,12 @@ describe("endless boards at any size", () => {
         for (const nonce of [0, 1, 2]) {
           const p = generateEndless(nonce, cols, rows, sub);
           expect(p.cols * p.rows).toBe(cols * rows);
-          const q = fieldQuality(p.colors.map(hexToLab), cols, rows);
-          expect(q.twin).toBeGreaterThan(1);
-          expect(q.minStep).toBeGreaterThan(0.02);
-          expect(new Set(p.colors).size).toBe(cols * rows);
+          // 14×20 boards sit at the edge of what a screen can show.
+          expectFair(p, cols * rows >= 250 ? 0.02 : 0);
         }
       }
     }
-  });
+  }, 60_000);
 
   it("subtlety orders the step, and big boards converge to the floor", () => {
     expect(stepFor(6, 8, "gentle")).toBeGreaterThan(stepFor(6, 8, "subtle"));
@@ -307,8 +314,7 @@ describe("endless boards at any size", () => {
     const p = generateLevel(3, undefined, { cols: 9, rows: 12 });
     expect([p.cols, p.rows]).toEqual([9, 12]);
     expect(p.params.mood).toBe(levelParams(3).mood);
-    const q = fieldQuality(p.colors.map(hexToLab), 9, 12);
-    expect(q.twin).toBeGreaterThan(1);
+    expectFair(p);
   });
 });
 
@@ -319,5 +325,87 @@ describe("move application", () => {
     expect(next[0]).toBe(puzzle.placement[5]);
     expect(next[5]).toBe(puzzle.placement[0]);
     expect(next.filter((t, i) => t !== puzzle.placement[i])).toHaveLength(2);
+  });
+});
+
+describe("engine v2", () => {
+  it("is deterministic and cached copies are independent", () => {
+    const a = generateEndless(7, 8, 11, "subtle");
+    const b = generateEndless(7, 8, 11, "subtle");
+    expect(a).toEqual(b);
+    a.placement.reverse();
+    a.colors[0] = "#000000";
+    expect(generateEndless(7, 8, 11, "subtle")).toEqual(b);
+  });
+
+  it("rolls a real mix of board shapes", () => {
+    const counts: Record<string, number> = {};
+    for (let nonce = 0; nonce < 120; nonce++) {
+      const s = generateEndless(nonce, 7, 9, "subtle").shape ?? "?";
+      counts[s] = (counts[s] ?? 0) + 1;
+    }
+    const shapes = Object.keys(counts).filter((k) => k !== "fallback");
+    expect(shapes.length).toBeGreaterThanOrEqual(4);
+    for (const k of shapes) expect(counts[k]).toBeLessThan(120 * 0.5);
+    expect(counts.fallback ?? 0).toBeLessThan(120 * 0.05);
+  }, 60_000);
+
+  it("is more vivid than the old engine (the point of v2)", () => {
+    let v2 = 0;
+    let v1 = 0;
+    const N = 60;
+    for (let nonce = 0; nonce < N; nonce++) {
+      const p = generateEndless(nonce, 7, 9, "subtle");
+      v2 += p.colors.map(hexToLab).reduce((s, c) => s + Math.hypot(c.a, c.b), 0) / p.colors.length;
+      const f = generateField(new Rng(nonce + 1), { ...p.params, cols: 7, rows: 9 });
+      v1 += f.labs.reduce((s, c) => s + Math.hypot(c.a, c.b), 0) / f.labs.length;
+    }
+    expect(v2 / N).toBeGreaterThan((v1 / N) * 1.15);
+  }, 60_000);
+
+  it("journey chapters keep their mood's hue family", () => {
+    // DAWN (levels 1–25) is peach/rose/apricot: hues roughly 340°–100°.
+    let inFamily = 0;
+    let total = 0;
+    for (let level = 2; level <= 25; level++) {
+      for (const c of generateLevel(level).colors.map(hexToLab)) {
+        const C = Math.hypot(c.a, c.b);
+        if (C < 0.04) continue;
+        let h = (Math.atan2(c.b, c.a) * 180) / Math.PI;
+        if (h < 0) h += 360;
+        total++;
+        if (h >= 300 || h <= 140) inFamily++;
+      }
+    }
+    expect(inFamily / total).toBeGreaterThan(0.7);
+  }, 60_000);
+
+  it("only large boards may have free look-alike pairs, and big ones get variety back", () => {
+    expect(allowance(9 * 13).lookalikes).toBe(0);
+    expect(allowance(10 * 14).lookalikes).toBeGreaterThan(0);
+    expect(allowance(14 * 20).lookalikes).toBeGreaterThan(allowance(10 * 14).lookalikes);
+    const shapes = new Set<string>();
+    for (let nonce = 0; nonce < 24; nonce++) shapes.add(generateEndless(nonce, 12, 16, "subtle").shape ?? "?");
+    expect(shapes.size).toBeGreaterThanOrEqual(3);
+  }, 120_000);
+
+  it("eye-adjusted steps count light and muted pairs as closer", () => {
+    const vivid = [{ l: 0.6, a: 0.12, b: 0 }, { l: 0.6, a: 0.12, b: 0.02 }];
+    const pale = [{ l: 0.92, a: 0.02, b: 0 }, { l: 0.92, a: 0.02, b: 0.02 }];
+    expect(deltaP(vivid[0], vivid[1])).toBeCloseTo(deltaP(pale[0], pale[1]), 6);
+    expect(eyeStep(pale[0], pale[1])).toBeLessThan(eyeStep(vivid[0], vivid[1]) * 0.5);
+  });
+
+  it("studio surprise corners are on-screen, distinct and vary", () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const corners = surpriseCornersV2(seed);
+      expect(surpriseCornersV2(seed)).toEqual(corners);
+      for (const c of corners) expect(inGamut(c, 0.001)).toBe(true);
+      for (let i = 0; i < 4; i++)
+        for (let j = i + 1; j < 4; j++) expect(deltaP(corners[i], corners[j])).toBeGreaterThan(0.08);
+      seen.add(corners.map((c) => `${c.l.toFixed(2)},${c.a.toFixed(2)},${c.b.toFixed(2)}`).join("|"));
+    }
+    expect(seen.size).toBe(40);
   });
 });

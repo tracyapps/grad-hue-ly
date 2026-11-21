@@ -12,7 +12,7 @@
  */
 
 import { Rng, hashSeed } from "./rng";
-import { generateField } from "./field";
+import { generateFieldV2 } from "./v2";
 import {
   PuzzleParams,
   zenParams,
@@ -36,6 +36,8 @@ export interface Puzzle {
   placement: number[];
   params: PuzzleParams;
   seed: number;
+  /** Which engine v2 board shape made it (diagnostics; absent for Studio boards). */
+  shape?: string;
 }
 
 /** Fixed default so guests (and tests) share one deterministic world. */
@@ -74,18 +76,46 @@ export function applyCornerLocks(placement: number[], cols: number, rows: number
   return next;
 }
 
+/**
+ * Every generated board goes through engine v2 (see v2.ts). The v1 surface
+ * generator (field.ts) lives on inside it as the "sweep" board shape.
+ */
+/**
+ * Small memo: screens regenerate the same board on re-render (and the size
+ * picker previews several), and v2 does real work per board. Callers get
+ * their own copies of the arrays, so nothing shared can be mutated.
+ */
+const CACHE_SIZE = 48;
+const cache = new Map<string, Puzzle>();
+const copy = (p: Puzzle): Puzzle => ({ ...p, colors: p.colors.slice(), placement: p.placement.slice() });
+
 export function generatePuzzle(params: PuzzleParams, seed: number): Puzzle {
+  const key = `${seed}|${JSON.stringify(params)}`;
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key);
+    cache.set(key, hit);
+    return copy(hit);
+  }
+  const p = buildPuzzle(params, seed);
+  cache.set(key, p);
+  if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
+  return copy(p);
+}
+
+function buildPuzzle(params: PuzzleParams, seed: number): Puzzle {
   const rng = new Rng(seed);
-  const field = generateField(rng, {
+  const field = generateFieldV2(seed, {
     cols: params.cols,
     rows: params.rows,
     step: params.step,
     twist: params.twist,
     mood: params.mood,
+    followMood: params.followMood ?? false,
   });
   const colors = quantizeField(field.labs, params.cols, params.rows);
   const placement = shuffledPlacement(rng, colors.length, new Set());
-  return { cols: params.cols, rows: params.rows, colors, placement, params, seed };
+  return { cols: params.cols, rows: params.rows, colors, placement, params, seed, shape: field.shape };
 }
 
 /**

@@ -28,6 +28,22 @@ export {
   type FieldQuality,
   type GeneratedField,
 } from "./field";
+export {
+  generateFieldV2,
+  surpriseCornersV2,
+  checkBoard,
+  passes,
+  allowance,
+  lookalikeShareFor,
+  eyeStep,
+  rectLayout,
+  V2,
+  type BoardLayout,
+  type V2Field,
+  type V2Report,
+  type V2Shape,
+  type V2Spec,
+} from "./v2";
 export { shuffledPlacement } from "./shuffle";
 export { quantizeField } from "./quantize";
 export { CHAPTER_MOODS, OPEN_MOOD, type Mood } from "./palettes";

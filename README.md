@@ -7,12 +7,23 @@ npm install
 npx expo start          # dev server (press w for web)
 npm test                # engine invariants (vitest)
 npx tsc --noEmit        # typecheck
-npx tsx scripts/audit/audit.ts 600   # gradient quality report, levels 1–600
+npx tsx scripts/audit/audit-v2.ts 400   # engine v2 report: Journey, Endless, Today
+npx tsx scripts/audit/audit.ts 600      # v1 surface report (the "sweep" shape), levels 1–600
 ```
 
 ## How a board is made (src/engine)
 
-- **field.ts** — every board is a smooth surface in OKLab: two *orthogonal*
+- **v2.ts** — engine v2 (Nov 2026, from the gradient lab in `_spikes/gradient-lab`).
+  Every generated board rolls a shape (sweep · four corners · angled two-tone ·
+  warped · ribbon), picks colors relative to each hue's own limit, stretches the
+  board to the difficulty's step, keeps lightness in 0.36–0.95, and handles
+  off-screen colors with a *smooth dial* (fit-to-screen → soft edge → clip,
+  painted from a few control points; never clips dark areas). Then it's checked
+  — eye-adjusted steps (light and muted pairs count as closer), no creases, no
+  look-alikes, no far-apart twins — and re-rolled if it fails. If nothing passes
+  it keeps whichever is closer to passing: its best try or the v1 board.
+  Journey follows each chapter's mood; Endless, Today and Zen roam freely.
+- **field.ts** — the v1 surface, now v2's "sweep" shape: every board is a smooth surface in OKLab: two *orthogonal*
   flows (a hue arc or straight sweep, and a lightness/chroma ramp) plus an
   optional twist perpendicular to both. Steps are constant along every row and
   column, two tiles in different places can never look alike, and the whole
@@ -24,8 +35,10 @@ npx tsx scripts/audit/audit.ts 600   # gradient quality report, levels 1–600
   size in ΔE_OK2 that never drops below `MIN_STEP` (0.036).
 - **palettes.ts** — one color mood per chapter.
 
-`fieldQuality()` reports evenness, kinks ("jumps") and twins (ambiguity); the
-tests run it over levels 1–400 and several worlds.
+`checkBoard()` (v2) reports eye-weak tiles, creases, look-alikes and twins on the
+final hex colors; the tests run it over levels 1–400, several worlds, Today, Zen
+and every Endless preset × subtlety. `fieldQuality()` still covers v1 surfaces
+and Studio boards.
 
 ## Playing modes
 

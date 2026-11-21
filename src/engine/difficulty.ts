@@ -24,6 +24,11 @@ export interface PuzzleParams {
   /** Twist range (0 flat … 0.8 four distinct corners). */
   twist: [number, number];
   mood: Mood;
+  /**
+   * Keep the mood's hue family and softness (Journey chapters). Off for
+   * Endless / Today / Zen, which roam the whole palette for variety.
+   */
+  followMood?: boolean;
   /** How long the solved board is shown before the shuffle. */
   revealMs: number;
 }
@@ -161,6 +166,7 @@ export function levelParams(level: number): PuzzleParams {
     step,
     twist: [lerp(0, 0.3, p), lerp(0.25, 0.8, p)],
     mood: chapterMood(n),
+    followMood: true,
     revealMs: Math.round(lerp(4200, 2400, p)),
   };
 }
@@ -289,5 +295,5 @@ export function levelParamsAt(level: number, cols: number, rows: number): Puzzle
 export function todayParams(dateISO: string): PuzzleParams {
   const days = Math.floor(Date.parse(`${dateISO}T00:00:00Z`) / 86400000);
   const level = 90 + (((days % 120) + 120) % 120);
-  return { ...levelParams(level), mood: OPEN_MOOD, revealMs: 3200 };
+  return { ...levelParams(level), mood: OPEN_MOOD, followMood: false, revealMs: 3200 };
 }
