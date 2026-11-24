@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en" data-backdrop="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>grad[hue]ly — gradient lab</title>
+  <style>
+    :root {
+      --bg: #141416;
+      --panel: #1d1d21;
+      --line: #34343a;
+      --text: #ececf1;
+      --dim: #a9a9b3;
+      --accent: #b9a6ff;
+      --warn-bg: #3a2a14;
+      --warn: #ffcf8a;
+      --ok-bg: #14301f;
+      --ok: #8ee6ad;
+      --radius: 14px;
+      font-family: "Google Sans Flex", "Google Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      color-scheme: dark;
+    }
+    /* Backdrop choice: judge colors against dark, mid-gray or light. */
+    [data-backdrop="mid"] { --bg: #6b6b70; --panel: #5d5d62; --line: #85858b; --dim: #ececf1; }
+    [data-backdrop="light"] {
+      --bg: #f4f3f0; --panel: #ffffff; --line: #d9d7d2; --text: #1b1b1f; --dim: #55555e;
+      --accent: #5b3fd6; --warn-bg: #fff0d9; --warn: #7a4a00; --ok-bg: #ddf5e6; --ok: #10552b;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.45; background: var(--bg); }
+
+    .skip { position: absolute; left: -999px; }
+    .skip:focus { left: 12px; top: 12px; z-index: 9; background: var(--panel); padding: 8px 12px; border-radius: 8px; }
+
+    .layout { display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .controls { position: static; height: auto; } }
+
+    /* ---------- sidebar */
+    .controls {
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+      background: var(--panel); border-right: 1px solid var(--line);
+      padding: 20px 18px 40px;
+    }
+    .controls h1 { font-size: 1.15rem; margin: 0 0 4px; font-weight: 700; letter-spacing: .01em; }
+    .controls h1 span { color: var(--accent); }
+    .controls > p { margin: 0 0 16px; color: var(--dim); font-size: .85rem; }
+    fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 14px 0 6px; }
+    legend { font-size: .7rem; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); padding: 0 0 6px; }
+    .field { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 12px; font-size: .88rem; }
+    .field label { grid-column: 1; }
+    .field output { grid-column: 2; font-variant-numeric: tabular-nums; color: var(--dim); }
+    .field input[type="range"], .field select { grid-column: 1 / -1; width: 100%; }
+    .field small { grid-column: 1 / -1; color: var(--dim); font-size: .76rem; }
+    select, button { font: inherit; }
+    select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+    input[type="range"] { accent-color: var(--accent); }
+    .check { display: flex; gap: 8px; align-items: center; font-size: .86rem; margin: 4px 0; }
+    .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+    .btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
+    .btn {
+      border: 1px solid var(--line); background: var(--bg); color: var(--text);
+      border-radius: 999px; padding: 8px 14px; cursor: pointer; font-size: .86rem;
+    }
+    .btn.primary { background: var(--accent); color: #141416; border-color: transparent; font-weight: 650; }
+    .btn:hover { border-color: var(--accent); }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    /* ---------- main */
+    main { padding: 24px 28px 80px; min-width: 0; }
+    main > section { margin-bottom: 48px; }
+    h2 { font-size: 1.35rem; margin: 0 0 4px; }
+    h2 + p { margin: 0 0 18px; color: var(--dim); max-width: 70ch; }
+    h3 { font-size: 1rem; margin: 0; }
+    .blurb { margin: 2px 0 10px; color: var(--dim); font-size: .86rem; max-width: 80ch; }
+    .row { padding: 16px 0 18px; border-top: 1px solid var(--line); }
+    .strip, .grid { display: flex; flex-wrap: wrap; gap: 18px; }
+
+    .card { margin: 0; width: 200px; }
+    .board-btn, .mini {
+      display: block; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 6px;
+    }
+    .board-btn svg, .mini svg { display: block; }
+    figcaption { margin-top: 8px; font-size: .78rem; }
+    .cap-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .cap-name { font-weight: 650; font-size: .84rem; }
+    .nums { color: var(--dim); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .note { color: var(--dim); margin: 4px 0 0; }
+    .gates { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px; }
+    .gates li { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 1px 7px; }
+    .gates li.ok { background: var(--ok-bg); color: var(--ok); }
+    .fav {
+      border: 0; background: none; color: var(--accent); font-size: 1.15rem; line-height: 1;
+      cursor: pointer; padding: 4px 6px; border-radius: 6px; min-width: 32px; min-height: 32px;
+    }
+
+    .audit { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    @media (max-width: 1100px) { .audit { grid-template-columns: 1fr; } }
+    .minis { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    #audit-stats, .audit-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 18px; }
+    .stats { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 8px 0 0; font-size: .86rem; }
+    .stats dt { color: var(--dim); }
+    .stats dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
+
+    dialog {
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text);
+      padding: 20px; max-width: min(92vw, 900px);
+    }
+    dialog::backdrop { background: rgb(0 0 0 / .6); }
+    .zoom-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .zoom-body { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+    .zoom-body table { border-collapse: collapse; font-size: .85rem; max-width: 340px; }
+    .zoom-body th { text-align: left; font-weight: 500; color: var(--dim); padding: 4px 12px 4px 0; vertical-align: top; }
+    .zoom-body td { padding: 4px 0; font-variant-numeric: tabular-nums; }
+    code { font-size: .74rem; color: var(--dim); word-break: break-all; display: block; margin-top: 10px; max-width: 340px; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .board-btn svg, .mini svg { transition: transform .15s ease; }
+      .board-btn:hover svg, .mini:hover svg { transform: scale(1.02); }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to boards</a>
+  <div class="layout">
+    <aside class="controls" aria-label="Lab settings">
+      <h1>grad<span>[hue]</span>ly lab</h1>
+      <p>A spike for finding more variety. Every setting updates every board. Click a board to enlarge it, ☆ to keep it.</p>
+
+      <div class="btns">
+        <button type="button" class="btn primary" id="reroll">Reroll all</button>
+        <button type="button" class="btn" id="reset">Reset dials</button>
+      </div>
+      <p style="margin:-6px 0 12px;color:var(--dim);font-size:.78rem">Batch <span id="batch">1</span></p>
+
+      <fieldset>
+        <legend>Pieces</legend>
+        <div class="field">
+          <label for="shape">Shape</label>
+          <select id="shape" data-opt="shape">
+            <option value="hexPointy">Hexagon — pointy top (beehive)</option>
+            <option value="hexFlat">Hexagon — flat top</option>
+            <option value="square">Square</option>
+            <option value="rounded">Rounded square</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gap">Gap between pieces</label><output for="gap"></output>
+          <input type="range" id="gap" data-opt="gap" min="0" max="0.3" step="0.01" />
+        </div>
+        <div class="field">
+          <label for="cols">Columns</label><output for="cols"></output>
+          <input type="range" id="cols" data-opt="cols" min="3" max="14" step="1" />
+        </div>
+        <div class="field">
+          <label for="rows">Rows</label><output for="rows"></output>
+          <input type="range" id="rows" data-opt="rows" min="3" max="20" step="1" />
+        </div>
+        <div class="field">
+          <label for="perRecipe">Boards per recipe</label><output for="perRecipe"></output>
+          <input type="range" id="perRecipe" data-opt="perRecipe" min="1" max="8" step="1" />
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Color picking</legend>
+        <div class="field">
+          <label for="scheme">Palette scheme</label>
+          <select id="scheme" data-opt="scheme"></select>
+        </div>
+        <div class="field">
+          <label for="intensity">Intensity</label><output for="intensity"></output>
+          <input type="range" id="intensity" data-opt="intensity" min="0.2" max="1" step="0.05" />
+          <small>How close picked colors go to the most vivid the screen can show. 1 = neon.</small>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Blending</legend>
+        <div class="field">
+          <label for="space">Mixing space</label>
+          <select id="space" data-opt="space"></select>
+        </div>
+        <div class="field">
+          <label for="ease">Fade pacing</label>
+          <select id="ease" data-opt="ease"></select>
+        </div>
+        <div class="field">
+          <label for="radius">Fade radius</label><output for="radius"></output>
+          <input type="range" id="radius" data-opt="radius" min="0.15" max="1.2" step="0.05" />
+          <small>How far each color pool reaches (mesh + radial recipes).</small>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>After the fact (every board)</legend>
+        <div class="field">
+          <label for="span">Span / contrast</label><output for="span"></output>
+          <input type="range" id="span" data-opt="span" min="0.4" max="1.8" step="0.05" />
+          <small>Stretches colors away from the board's average. Bigger = easier + bolder.</small>
+        </div>
+        <div class="field">
+          <label for="chromaBoost">Chroma boost</label><output for="chromaBoost"></output>
+          <input type="range" id="chromaBoost" data-opt="chromaBoost" min="0.5" max="1.6" step="0.05" />
+        </div>
+        <div class="field">
+          <label for="lightShift">Lightness slide</label><output for="lightShift"></output>
+          <input type="range" id="lightShift" data-opt="lightShift" min="-0.25" max="0.2" step="0.01" />
+        </div>
+        <div class="field">
+          <label for="gamut">Off-screen colors</label>
+          <select id="gamut" data-opt="gamut">
+            <option value="fit">Soften to fit (keeps hue)</option>
+            <option value="clip">Hard clip (RGB clamp)</option>
+          </select>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Engine row</legend>
+        <div class="field">
+          <label for="subtlety">Endless subtlety</label>
+          <select id="subtlety" data-opt="subtlety">
+            <option value="gentle">Gentle</option>
+            <option value="subtle">Subtle</option>
+            <option value="ethereal">Ethereal</option>
+          </select>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>View</legend>
+        <div class="field">
+          <label for="backdrop">Backdrop</label>
+          <select id="backdrop" data-opt="backdrop">
+            <option value="dark">Dark</option>
+            <option value="mid">Mid gray (fairest for judging)</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="showNumbers" data-opt="showNumbers" /> Show numbers</label>
+        <label class="check"><input type="checkbox" id="showGates" data-opt="showGates" /> Show rule checks (today's rules + v2's eye-weak / creased)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Recipes shown</legend>
+        <div id="recipe-toggles"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Favorites (<span id="fav-count">0</span>)</legend>
+        <div class="minis" id="favs"></div>
+        <div class="btns">
+          <button type="button" class="btn" id="copy-favs">Copy settings</button>
+          <button type="button" class="btn" id="clear-favs">Clear</button>
+        </div>
+        <p id="copy-status" role="status" style="color:var(--dim);font-size:.8rem;margin:0"></p>
+      </fieldset>
+    </aside>
+
+    <main id="main">
+      <section aria-labelledby="h-v2">
+        <h2 id="h-v2">0 · Engine v2 vs today</h2>
+        <p>24 boards each at the size, piece shape and Endless subtlety you've set in the sidebar. Click any board to enlarge it, and use “Peek shuffled” to see it the way you'd actually play it. Eye-weak tiles are the ones the circle-game rule says are hard to tell apart. Creased tiles are specks or lines.</p>
+        <div class="audit">
+          <div><h3>Today’s engine</h3><div class="minis" id="v2-today"></div></div>
+          <div><h3>Engine v2</h3><div class="minis" id="v2-new"></div></div>
+        </div>
+        <div id="v2-stats" class="audit-stats"></div>
+      </section>
+
+      <section aria-labelledby="h-recipes">
+        <h2 id="h-recipes">1 · Recipes</h2>
+        <p>Different ways of shaping the color surface. The first two rows are the game exactly as it is today — that's the baseline to beat. Amber chips say which of the engine's current quality rules a board would break.</p>
+        <div id="recipes"></div>
+      </section>
+
+      <section aria-labelledby="h-spaces">
+        <h2 id="h-spaces">2 · Same four corners, every mixing space</h2>
+        <p>Identical starting colors. The only change is the math that blends them.</p>
+        <div class="grid" id="spaces"></div>
+      </section>
+
+      <section aria-labelledby="h-eases">
+        <h2 id="h-eases">3 · Same corners, every fade pacing</h2>
+        <p>Today every step is identical. These trade evenness for rhythm — some areas whisper, some speak up.</p>
+        <div class="grid" id="eases"></div>
+      </section>
+
+      <section aria-labelledby="h-audit">
+        <h2 id="h-audit">4 · “Surprise me” audit</h2>
+        <p>24 rolls of today's Studio button next to 24 rolls of a version that also rolls the recipe, palette, mixing space and pacing. The numbers measure how alike the set is.</p>
+        <div class="audit">
+          <div><h3>Today</h3><div class="minis" id="audit-now"></div></div>
+          <div><h3>Surprise v2</h3><div class="minis" id="audit-v2"></div></div>
+        </div>
+        <div id="audit-stats"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="zoom" aria-labelledby="zoom-title">
+    <div class="zoom-head">
+      <h2 id="zoom-title" style="margin:0"></h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span id="zoom-fav"></span>
+        <button type="button" class="btn" id="zoom-shuffle" aria-pressed="false">Peek shuffled</button>
+        <button type="button" class="btn" id="zoom-close">Close</button>
+      </div>
+    </div>
+    <div class="zoom-body">
+      <div id="zoom-art"></div>
+      <div>
+        <table><tbody id="zoom-table"></tbody></table>
+        <code id="zoom-config"></code>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="lab.js"></script>
+</body>
+</html>

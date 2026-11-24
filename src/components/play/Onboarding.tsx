@@ -11,6 +11,7 @@ import Board, { BoardPhase } from "./Board";
 import { applySwap, cornerCells, generatePuzzle, isSolved, OPEN_MOOD } from "@/engine";
 import { playSound } from "@/lib/sound";
 import { hapticSolve } from "@/lib/haptics";
+import { useWebPlayGuard } from "@/lib/webPlayGuard";
 import { useProfile } from "@/state/profile";
 import { palette, radius, spacing, type as typeScale, trackedUpper } from "@/theme";
 
@@ -20,6 +21,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const { width } = useWindowDimensions();
   const side = Math.min(340, width - 64);
   const cornerAssist = useProfile((s) => s.settings.cornerAssist);
+  useWebPlayGuard();
 
   const puzzle = useMemo(
     () =>

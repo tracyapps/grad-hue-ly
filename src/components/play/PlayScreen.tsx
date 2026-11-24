@@ -27,6 +27,7 @@ import {
 import { useProfile } from "@/state/profile";
 import { hapticDrop, hapticSolve } from "@/lib/haptics";
 import { playSound } from "@/lib/sound";
+import { useWebPlayGuard } from "@/lib/webPlayGuard";
 import { face, palette, radius, spacing, type as typeScale, trackedUpper } from "@/theme";
 
 export type PlayKind = "level" | "today" | "zen" | "studio" | "community";
@@ -103,6 +104,7 @@ export default function PlayScreen({
   const previewCornerAssist = useProfile((s) => s.settings.cornerAssist);
   const showMoves = useProfile((s) => s.settings.showMoves);
   const recordSolve = useProfile((s) => s.recordSolve);
+  useWebPlayGuard();
 
   const [round, setRound] = useState<Round>({ phase: "revealing", board: null, placement: null });
   // Profile sync can regenerate the route's puzzle. Keep the board the
