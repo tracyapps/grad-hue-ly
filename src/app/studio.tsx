@@ -10,7 +10,7 @@
  * arrived still play and share; they just can't be re-made from an image.)
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { createPortal } from "react-dom";
 import { router } from "expo-router";
@@ -145,6 +145,42 @@ function PortalIntoView({ children }: { children: React.ReactNode }) {
       <View ref={hostRef} collapsable={false} />
       {host ? createPortal(children, host) : null}
     </>
+  );
+}
+
+/**
+ * The seamless preview, painted into a tiny canvas (one pixel per sample)
+ * and let the browser smooth it as it scales up. Hundreds of views were the
+ * slow part of dragging a color picker; one canvas repaint is near free.
+ */
+function SmoothPreview({ colors, cols, rows }: { colors: string[]; cols: number; rows: number }) {
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  // Paint whenever the colors change OR the canvas first appears (the portal
+  // mounts it a moment after this component does).
+  useEffect(() => {
+    const ctx = canvas?.getContext("2d");
+    if (!ctx) return;
+    const img = ctx.createImageData(cols, rows);
+    colors.forEach((hex, i) => {
+      const v = parseInt(hex.slice(1), 16);
+      img.data[i * 4] = (v >> 16) & 255;
+      img.data[i * 4 + 1] = (v >> 8) & 255;
+      img.data[i * 4 + 2] = v & 255;
+      img.data[i * 4 + 3] = 255;
+    });
+    ctx.putImageData(img, 0, 0);
+  }, [canvas, colors, cols, rows]);
+  return (
+    <PortalIntoView>
+      <canvas
+        ref={setCanvas}
+        width={cols}
+        height={rows}
+        role="img"
+        aria-label="smooth preview of the gradient"
+        style={{ display: "block", width: "100%", aspectRatio: `${cols} / ${rows}`, borderRadius: radius.md, imageRendering: "auto" }}
+      />
+    </PortalIntoView>
   );
 }
 
@@ -370,6 +406,12 @@ function StudioWeb() {
     setAvailWidth((prev) => (Math.abs(prev - w) > 1 ? w : prev));
   };
 
+  // Color pickers fire many times a second while dragging. The swatches
+  // follow the drag right away; the previews and the checker (the heavy
+  // part) follow this deferred copy, so React can skip stale in-between
+  // values instead of queueing every one of them.
+  const shown = useDeferredValue(recipe);
+
   const canonical = useMemo(
     () => legacyCanonical ?? recipeField(recipe, CANONICAL_COLS, CANONICAL_ROWS).map(labToHex),
     [legacyCanonical, recipe],
@@ -381,8 +423,8 @@ function StudioWeb() {
     () => (cols: number, rows: number): Lab[] =>
       legacyCanonical
         ? resampleField(legacyCanonical.map(hexToLab), CANONICAL_COLS, CANONICAL_ROWS, cols, rows)
-        : recipeField(recipe, cols, rows),
-    [legacyCanonical, recipe],
+        : recipeField(shown, cols, rows),
+    [legacyCanonical, shown],
   );
 
   const smooth = useMemo(() => fieldAt(32, 20).map(labToHex), [fieldAt]);
@@ -403,9 +445,9 @@ function StudioWeb() {
         ...g,
         verdict: legacyCanonical
           ? (readability(quantizeField(fieldAt(g.cols, g.rows), g.cols, g.rows).map(hexToLab), g.cols, g.rows).ok ? "subtle" : "faint") as Verdict
-          : checkRecipe(recipe, g.cols, g.rows),
+          : checkRecipe(shown, g.cols, g.rows),
       })),
-    [legacyCanonical, recipe, fieldAt],
+    [legacyCanonical, shown, fieldAt],
   );
   const failsUpToGrid = verdicts.some((v) => v.cols * v.rows <= grid.cols * grid.rows && !verdictOk(v.verdict));
 
@@ -559,6 +601,168 @@ function StudioWeb() {
     setShareMsg({ id: g.id, text: "removed from the community" });
   };
 
+  // Library thumbnails only change when the library or the preview size does —
+  // not on every color drag (they used to be rebuilt on every render).
+  const thumbs = useMemo(() => {
+    const m = new Map<string, { big: string[]; small: string[] }>();
+    for (const g of gradients)
+      m.set(g.id, {
+        big: quantizeField(gradientField(g, grid.cols, grid.rows), grid.cols, grid.rows),
+        small: quantizeField(gradientField(g, 6, 8), 6, 8),
+      });
+    return m;
+  }, [gradients, grid]);
+
+  // The tile preview and the library are memoized so a color drag only
+  // repaints what actually changed.
+  const tilePreview = useMemo(
+    () => (
+      <>
+          <View
+            style={[
+              styles.tilePreview,
+              {
+                width: grid.cols * tileSide,
+                height: grid.rows * tileSide,
+                alignSelf: "center",
+              },
+            ]}
+          >
+            {tileColors.map((c, i) => (
+              <View
+                key={i}
+                style={{
+                  position: "absolute",
+                  left: (i % grid.cols) * tileSide + GROUT / 2,
+                  top: Math.floor(i / grid.cols) * tileSide + GROUT / 2,
+                  width: tileSide - GROUT,
+                  height: tileSide - GROUT,
+                  backgroundColor: c,
+                }}
+              />
+            ))}
+          </View>
+      </>
+    ),
+    [tileColors, tileSide, grid],
+  );
+
+  const library = useMemo(
+    () => (
+      <>
+          {/* Library */}
+          <View style={styles.libraryHeader}>
+            <Text style={styles.sectionLabel}>library</Text>
+            <View style={styles.viewToggle} accessibilityRole="radiogroup">
+              {(["grid", "list"] as const).map((v) => (
+                <Pressable
+                  key={v}
+                  accessibilityRole="radio"
+                  aria-checked={libraryView === v}
+                  onPress={() => setLibraryView(v)}
+                  style={[styles.viewChip, libraryView === v && styles.viewChipActive]}
+                >
+                  <Text style={[styles.viewChipText, libraryView === v && styles.viewChipTextActive]}>{v}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+          {gradients.length === 0 && (
+            <Text style={styles.empty}>nothing crafted yet</Text>
+          )}
+          {libraryView === "grid" ? (
+            <View style={styles.libraryGrid}>
+              {gradients.map((g) => (
+                <View key={g.id} style={[styles.gridCard, g.id === editingId && styles.gridCardEditing]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Play ${g.name} at ${grid.label}`}
+                    onPress={() => openSheet(g)}
+                    style={styles.gridArt}
+                  >
+                    <MiniBoard
+                      colors={thumbs.get(g.id)?.big ?? []}
+                      cols={grid.cols}
+                      rows={grid.rows}
+                      height={150}
+                      radius={radius.sm}
+                    />
+                  </Pressable>
+                  <Text style={styles.gridName} numberOfLines={1}>{g.name}</Text>
+                  {shareMsg?.id === g.id && (
+                    <Text style={styles.shareMsg} accessibilityLiveRegion="polite">{shareMsg.text}</Text>
+                  )}
+                  <View style={styles.gridActions}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${g.name}`} hitSlop={6} style={styles.gridActionHit} onPress={() => edit(g)}>
+                      <Text style={styles.gridAction}>edit</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Play ${g.name} — choose a size`} hitSlop={6} style={styles.gridActionHit} onPress={() => openSheet(g)}>
+                      <Text style={styles.gridAction}>play</Text>
+                    </Pressable>
+                    {g.sharedId ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Stop sharing ${g.name}`} hitSlop={6} style={styles.gridActionHit} onPress={() => void unshare(g)}>
+                        <Text style={styles.gridActionShared}>shared ✓</Text>
+                      </Pressable>
+                    ) : (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Share ${g.name} with the community`} hitSlop={6} style={styles.gridActionHit} onPress={() => void share(g)}>
+                        <Text style={styles.gridAction}>share</Text>
+                      </Pressable>
+                    )}
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${g.name}`} hitSlop={6} style={styles.gridActionHit} onPress={() => removeGradient(g.id)}>
+                      <Text style={styles.gridActionDim}>delete</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            gradients.map((g) => (
+              <View key={g.id} style={[styles.libraryRow, g.id === editingId && styles.gridCardEditing]}>
+                <MiniBoard
+                  colors={thumbs.get(g.id)?.small ?? []}
+                  cols={6}
+                  rows={8}
+                  height={52}
+                  radius={radius.sm}
+                />
+                <View style={styles.libraryInfo}>
+                  <Text style={styles.libraryName}>{g.name}</Text>
+                  <Text style={styles.libraryMeta}>
+                    {g.recipe ? SHAPE_LABELS[g.recipe.shape] : g.kind === "image" ? "image" : "four corners"} · plays at any size
+                  </Text>
+                </View>
+                <Pressable accessibilityRole="button" style={styles.playChip} onPress={() => edit(g)} accessibilityLabel={`Edit ${g.name}`}>
+                  <Text style={styles.playChipText}>edit</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" style={styles.playChip} onPress={() => openSheet(g)} accessibilityLabel={`Play ${g.name} — choose a size`}>
+                  <Text style={styles.playChipText}>play</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.playChip}
+                  onPress={() => void (g.sharedId ? unshare(g) : share(g))}
+                  accessibilityLabel={g.sharedId ? `Stop sharing ${g.name}` : `Share ${g.name} with the community`}
+                >
+                  <Text style={styles.playChipText}>{g.sharedId ? "shared ✓" : "share"}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => removeGradient(g.id)} accessibilityLabel={`Delete ${g.name}`}>
+                  <Text style={styles.delete}>×</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+          {gradients.length > 0 && (
+            <Text style={styles.libraryHint}>
+              thumbnails show the {grid.label} board — change the size under "as tiles" to compare at any difficulty
+            </Text>
+          )}
+      </>
+    ),
+    // Handlers only use state setters and stores, so these are all it reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gradients, grid, libraryView, editingId, shareMsg, thumbs],
+  );
+
   const justSavedGradient = justSaved ? gradients.find((g) => g.id === justSaved) ?? null : null;
 
   return (
@@ -624,7 +828,7 @@ function StudioWeb() {
 
           {/* Smooth preview: the true 2D field, seamless */}
           <Text style={styles.sectionLabel}>preview</Text>
-          <MiniBoard colors={smooth} cols={32} rows={20} fill radius={radius.md} />
+          <SmoothPreview colors={smooth} cols={32} rows={20} />
 
           {/* Tile preview */}
           <Text style={styles.sectionLabel}>as tiles</Text>
@@ -639,30 +843,7 @@ function StudioWeb() {
               </Pressable>
             ))}
           </View>
-          <View
-            style={[
-              styles.tilePreview,
-              {
-                width: grid.cols * tileSide,
-                height: grid.rows * tileSide,
-                alignSelf: "center",
-              },
-            ]}
-          >
-            {tileColors.map((c, i) => (
-              <View
-                key={i}
-                style={{
-                  position: "absolute",
-                  left: (i % grid.cols) * tileSide + GROUT / 2,
-                  top: Math.floor(i / grid.cols) * tileSide + GROUT / 2,
-                  width: tileSide - GROUT,
-                  height: tileSide - GROUT,
-                  backgroundColor: c,
-                }}
-              />
-            ))}
-          </View>
+          {tilePreview}
 
           <View
             style={[styles.readRow, !read.ok && styles.readRowWarn]}
@@ -739,112 +920,7 @@ function StudioWeb() {
             </View>
           )}
 
-          {/* Library */}
-          <View style={styles.libraryHeader}>
-            <Text style={styles.sectionLabel}>library</Text>
-            <View style={styles.viewToggle} accessibilityRole="radiogroup">
-              {(["grid", "list"] as const).map((v) => (
-                <Pressable
-                  key={v}
-                  accessibilityRole="radio"
-                  aria-checked={libraryView === v}
-                  onPress={() => setLibraryView(v)}
-                  style={[styles.viewChip, libraryView === v && styles.viewChipActive]}
-                >
-                  <Text style={[styles.viewChipText, libraryView === v && styles.viewChipTextActive]}>{v}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-          {gradients.length === 0 && (
-            <Text style={styles.empty}>nothing crafted yet</Text>
-          )}
-          {libraryView === "grid" ? (
-            <View style={styles.libraryGrid}>
-              {gradients.map((g) => (
-                <View key={g.id} style={[styles.gridCard, g.id === editingId && styles.gridCardEditing]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Play ${g.name} at ${grid.label}`}
-                    onPress={() => openSheet(g)}
-                    style={styles.gridArt}
-                  >
-                    <MiniBoard
-                      colors={quantizeField(gradientField(g, grid.cols, grid.rows), grid.cols, grid.rows)}
-                      cols={grid.cols}
-                      rows={grid.rows}
-                      height={150}
-                      radius={radius.sm}
-                    />
-                  </Pressable>
-                  <Text style={styles.gridName} numberOfLines={1}>{g.name}</Text>
-                  {shareMsg?.id === g.id && (
-                    <Text style={styles.shareMsg} accessibilityLiveRegion="polite">{shareMsg.text}</Text>
-                  )}
-                  <View style={styles.gridActions}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${g.name}`} hitSlop={6} style={styles.gridActionHit} onPress={() => edit(g)}>
-                      <Text style={styles.gridAction}>edit</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Play ${g.name} — choose a size`} hitSlop={6} style={styles.gridActionHit} onPress={() => openSheet(g)}>
-                      <Text style={styles.gridAction}>play</Text>
-                    </Pressable>
-                    {g.sharedId ? (
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Stop sharing ${g.name}`} hitSlop={6} style={styles.gridActionHit} onPress={() => void unshare(g)}>
-                        <Text style={styles.gridActionShared}>shared ✓</Text>
-                      </Pressable>
-                    ) : (
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Share ${g.name} with the community`} hitSlop={6} style={styles.gridActionHit} onPress={() => void share(g)}>
-                        <Text style={styles.gridAction}>share</Text>
-                      </Pressable>
-                    )}
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${g.name}`} hitSlop={6} style={styles.gridActionHit} onPress={() => removeGradient(g.id)}>
-                      <Text style={styles.gridActionDim}>delete</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : (
-            gradients.map((g) => (
-              <View key={g.id} style={[styles.libraryRow, g.id === editingId && styles.gridCardEditing]}>
-                <MiniBoard
-                  colors={quantizeField(gradientField(g, 6, 8), 6, 8)}
-                  cols={6}
-                  rows={8}
-                  height={52}
-                  radius={radius.sm}
-                />
-                <View style={styles.libraryInfo}>
-                  <Text style={styles.libraryName}>{g.name}</Text>
-                  <Text style={styles.libraryMeta}>
-                    {g.recipe ? SHAPE_LABELS[g.recipe.shape] : g.kind === "image" ? "image" : "four corners"} · plays at any size
-                  </Text>
-                </View>
-                <Pressable accessibilityRole="button" style={styles.playChip} onPress={() => edit(g)} accessibilityLabel={`Edit ${g.name}`}>
-                  <Text style={styles.playChipText}>edit</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" style={styles.playChip} onPress={() => openSheet(g)} accessibilityLabel={`Play ${g.name} — choose a size`}>
-                  <Text style={styles.playChipText}>play</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.playChip}
-                  onPress={() => void (g.sharedId ? unshare(g) : share(g))}
-                  accessibilityLabel={g.sharedId ? `Stop sharing ${g.name}` : `Share ${g.name} with the community`}
-                >
-                  <Text style={styles.playChipText}>{g.sharedId ? "shared ✓" : "share"}</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" hitSlop={8} onPress={() => removeGradient(g.id)} accessibilityLabel={`Delete ${g.name}`}>
-                  <Text style={styles.delete}>×</Text>
-                </Pressable>
-              </View>
-            ))
-          )}
-          {gradients.length > 0 && (
-            <Text style={styles.libraryHint}>
-              thumbnails show the {grid.label} board — change the size under "as tiles" to compare at any difficulty
-            </Text>
-          )}
+          {library}
         </ScrollView>
       </SafeAreaView>
 
