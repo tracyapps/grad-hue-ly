@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { bilinearField, hexToLab, resampleField, type Lab } from "@/engine";
+import { bilinearField, hexToLab, recipeField, resampleField, type Lab, type Recipe } from "@/engine";
 
 export const CANONICAL_COLS = 12;
 export const CANONICAL_ROWS = 18;
@@ -22,6 +22,12 @@ export interface StudioGradient {
   canonical: string[];
   /** For 'corners' sources: TL, TR, BL, BR. */
   corners?: [string, string, string, string];
+  /**
+   * How the gradient was built in the Studio (shape, colors, blend…), so it
+   * can be edited again and re-painted exactly at any size. Boards that are
+   * anything but plain four corners are shared as their canonical grid.
+   */
+  recipe?: Recipe;
   /** Set once shared to the community: the public board's id. */
   sharedId?: string;
 }
@@ -29,6 +35,7 @@ export interface StudioGradient {
 /** Anything a board can be played from: a Studio gradient or a community board. */
 export interface BoardSource {
   kind: "image" | "corners";
+  recipe?: Recipe;
   corners?: readonly string[];
   canonical: string[];
 }
@@ -89,11 +96,12 @@ export const useStudio = create<StudioState>()(
 
 /**
  * The solved field for a library gradient at any board size. Corner
- * gradients are re-blended exactly at the requested size; image gradients
+ * and recipe gradients are re-painted exactly at the requested size; image gradients
  * are resampled smoothly (bicubic in OKLab) from the stored grid — never
  * nearest-neighbor, which skipped source columns and caused visible jumps.
  */
 export function gradientField(g: BoardSource, cols: number, rows: number): Lab[] {
+  if (g.recipe) return recipeField(g.recipe, cols, rows);
   if (g.kind === "corners" && g.corners && g.corners.length === 4) {
     return bilinearField(g.corners.map(hexToLab) as [Lab, Lab, Lab, Lab], cols, rows);
   }

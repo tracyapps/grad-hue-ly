@@ -1,11 +1,13 @@
 /**
  * The Studio — where you craft the game's content.
  *
- * Web-only for now (color pickers + image sampling need DOM tooling). Two
- * sources: four corner colors blended bilinearly in OKLab, or any smooth
- * gradient image sampled at tile centers. Everything is stored as a
- * canonical 12×18 color grid; previews show how it breaks into tiles at
- * each difficulty, and one tap plays it for real.
+ * Web-only for now (color pickers need DOM tooling). Pick a board shape —
+ * four corners, warped, two-tone, rainbow or ribbon — its colors, and a
+ * few dials (blend, angle, light/dark tilt, bend). Everything is also stored
+ * as a canonical 12×18 color grid; the checker shows how it reads at every
+ * preview size, "fix it" finds the smallest change that makes it pass, and
+ * one tap plays it for real. (Gradients made from images before the shapes
+ * arrived still play and share; they just can't be re-made from an image.)
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,15 +18,25 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import GradientBackdrop from "@/components/GradientBackdrop";
 import ScreenHeader from "@/components/ScreenHeader";
 import {
-  bilinearField,
+  checkRecipe,
+  colorLabels,
+  defaultRecipe,
   fieldQuality,
+  fixRecipe,
   isAmbiguous,
   hexToLab,
   labToHex,
-  surpriseCornersV2,
   quantizeField,
+  recipeField,
   resampleField,
+  surpriseRecipe,
+  verdictOk,
+  SHAPE_COLORS,
+  SHAPE_LABELS,
   type Lab,
+  type Recipe,
+  type RecipeShape,
+  type Verdict,
 } from "@/engine";
 import MiniBoard from "@/components/MiniBoard";
 import BoardSheet from "@/components/BoardSheet";
@@ -49,94 +61,15 @@ const GRID_PRESETS = [
   { label: "10 × 14", cols: 10, rows: 14 },
 ] as const;
 
-/** Placeholder behind image mode before an image is picked. New corner gradients start from a fresh surprise instead. */
-const DEFAULT_CORNERS: [string, string, string, string] = [
-  "#E5B95C", // warm gold, TL
-  "#B48CD9", // soft violet, TR
-  "#7FB99B", // sage, BL
-  "#4E6FB8", // dusk blue, BR
-];
+const SHAPES: RecipeShape[] = ["corners", "warped", "twotone", "rainbow", "ribbon"];
 
-const toLabs4 = (hex: string[]) => hex.map(hexToLab) as [Lab, Lab, Lab, Lab];
-
-function cornersToCanonical(corners: string[]): string[] {
-  return bilinearField(toLabs4(corners), CANONICAL_COLS, CANONICAL_ROWS).map(labToHex);
+/** A fresh recipe of this shape that passes the checker at every preview size. */
+function surprise(shape: RecipeShape): Recipe {
+  return surpriseRecipe(shape, Date.now() >>> 0, GRID_PRESETS);
 }
 
-/**
- * Sample an image into the canonical grid by AVERAGING each cell's area
- * (in linear light), not by reading one pixel — a single pixel picks up
- * JPEG blocks, dithering and noise, which used to show up as random steps.
- */
-function sampleImage(file: File): Promise<string[]> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const W = Math.min(img.width, 600);
-      const H = Math.max(1, Math.round((img.height / img.width) * W));
-      const canvas = document.createElement("canvas");
-      canvas.width = W;
-      canvas.height = H;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        URL.revokeObjectURL(url);
-        reject(new Error("no 2d context"));
-        return;
-      }
-      ctx.drawImage(img, 0, 0, W, H);
-      const data = ctx.getImageData(0, 0, W, H).data;
-      const lin = (v: number) => {
-        const c = v / 255;
-        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-      };
-      const enc = (c: number) => {
-        const v = c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
-        return Math.round(Math.min(1, Math.max(0, v)) * 255)
-          .toString(16)
-          .padStart(2, "0");
-      };
-      const out: string[] = [];
-      for (let y = 0; y < CANONICAL_ROWS; y++) {
-        const y0 = Math.floor((y / CANONICAL_ROWS) * H);
-        const y1 = Math.max(y0 + 1, Math.floor(((y + 1) / CANONICAL_ROWS) * H));
-        for (let x = 0; x < CANONICAL_COLS; x++) {
-          const x0 = Math.floor((x / CANONICAL_COLS) * W);
-          const x1 = Math.max(x0 + 1, Math.floor(((x + 1) / CANONICAL_COLS) * W));
-          let r = 0;
-          let g = 0;
-          let b = 0;
-          let n = 0;
-          for (let py = y0; py < y1; py++) {
-            for (let px = x0; px < x1; px++) {
-              const i = (py * W + px) * 4;
-              r += lin(data[i]);
-              g += lin(data[i + 1]);
-              b += lin(data[i + 2]);
-              n++;
-            }
-          }
-          out.push(`#${enc(r / n)}${enc(g / n)}${enc(b / n)}`);
-        }
-      }
-      URL.revokeObjectURL(url);
-      resolve(out);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("image failed to load"));
-    };
-    img.src = url;
-  });
-}
-
-/**
- * Four corners from the engine v2 palette (any hue family, tuned to each
- * hue's own limit), checked as a real board so the start is always playable.
- */
-function surpriseCorners(seed: number): string[] {
-  return surpriseCornersV2(seed).map(labToHex);
-}
+/** Plain four corners at the classic blend: shared as corners (the server re-blends them). */
+const isPlainCorners = (r: Recipe) => r.shape === "corners" && r.vivid === 0;
 
 const HUE_NAMES: Array<[number, string]> = [
   [20, "rose"], [45, "coral"], [70, "amber"], [100, "gold"], [125, "lime"],
@@ -154,15 +87,23 @@ function colorName(hex: string): string {
   return lab.l > 0.82 ? `pale ${name}` : lab.l < 0.45 ? `deep ${name}` : name;
 }
 
-/** A name when none is given: "gold to violet", or "gradient 7" for images. */
-function autoName(corners: string[] | null, count: number): string {
-  if (!corners) return `gradient ${count + 1}`;
-  const a = colorName(corners[0]);
-  const b = colorName(corners[3]);
+/** A name when none is given: "gold to violet", or "gradient 7" for old image gradients. */
+function autoName(colors: string[] | null, count: number): string {
+  if (!colors) return `gradient ${count + 1}`;
+  const a = colorName(colors[0]);
+  const b = colorName(colors[colors.length - 1]);
   return a === b ? `${a} study` : `${a} to ${b}`;
 }
 
 type Readability = { label: string; note: string; ok: boolean };
+
+const VERDICT_TEXT: Record<Verdict, string> = {
+  clear: "clear",
+  gentle: "gentle",
+  subtle: "subtle",
+  faint: "too faint",
+  ambiguous: "ambiguous",
+};
 
 function readability(labs: Lab[], cols: number, rows: number): Readability {
   const q = fieldQuality(labs, cols, rows);
@@ -208,20 +149,23 @@ function PortalIntoView({ children }: { children: React.ReactNode }) {
 }
 
 function StudioForm({
-  mode,
+  legacy,
   name,
   onName,
-  corners,
-  onCorner,
-  onImage,
+  recipe,
+  onRecipe,
 }: {
-  mode: "corners" | "image";
+  /** Editing an old image gradient: no colors to pick until a shape is chosen. */
+  legacy: boolean;
   name: string;
   onName: (v: string) => void;
-  corners: string[];
-  onCorner: (i: number, v: string) => void;
-  onImage: (f: File) => void;
+  recipe: Recipe;
+  onRecipe: (r: Recipe) => void;
 }) {
+  const r = recipe;
+  const labels = colorLabels(r.shape);
+  const set = (patch: Partial<Recipe>) => onRecipe({ ...r, ...patch });
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
   return (
     <PortalIntoView>
       <style>{ghCss}</style>
@@ -237,28 +181,110 @@ function StudioForm({
           onChange={(e) => onName(e.target.value)}
           maxLength={28}
         />
-        {mode === "corners" ? (
-          <div className="gh-corners">
-            {(["TL", "TR", "BL", "BR"] as const).map((pos, i) => (
-              <label key={pos} className="gh-corner">
-                <input
-                  type="color"
-                  aria-label={`${["top-left", "top-right", "bottom-left", "bottom-right"][i]} corner color`}
-                  value={corners[i]}
-                  onChange={(e) => onCorner(i, e.target.value)}
-                />
-                <span>{pos}</span>
-              </label>
-            ))}
-          </div>
+        {legacy ? (
+          <p className="gh-help">made from an image — pick a shape above to start over with colors</p>
         ) : (
-          <label className="gh-file">
-            <input type="file" accept="image/*" onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onImage(f);
-            }} />
-            <span>choose a smooth gradient image…</span>
-          </label>
+          <>
+            <fieldset className="gh-fieldset">
+              <legend className="gh-label">colors</legend>
+              <div className={`gh-corners gh-corners--${r.colors.length}`}>
+                {r.colors.map((c, i) => (
+                  <label key={`${r.shape}-${i}`} className="gh-corner">
+                    <input
+                      type="color"
+                      aria-label={`${labels[i]} color`}
+                      value={c}
+                      onChange={(e) => {
+                        const colors = [...r.colors];
+                        colors[i] = e.target.value;
+                        set({ colors });
+                      }}
+                    />
+                    <span>{labels[i]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="gh-dials">
+              {r.shape !== "rainbow" && (
+                <div className="gh-dial">
+                  <label htmlFor="gh-vivid">blend <span className="gh-ends">straight ↔ vivid</span></label>
+                  <input
+                    id="gh-vivid"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(r.vivid * 100)}
+                    aria-valuetext={pct(r.vivid)}
+                    aria-describedby="gh-vivid-help"
+                    onChange={(e) => set({ vivid: Number(e.target.value) / 100 })}
+                  />
+                  <output htmlFor="gh-vivid">{pct(r.vivid)}</output>
+                  <p id="gh-vivid-help" className="gh-help">
+                    straight meets in the middle through gray · vivid keeps colors bright all the way across
+                  </p>
+                </div>
+              )}
+              {(r.shape === "twotone" || r.shape === "rainbow") && (
+                <div className="gh-dial">
+                  <label htmlFor="gh-angle">direction</label>
+                  <input
+                    id="gh-angle"
+                    type="range"
+                    min={0}
+                    max={355}
+                    step={5}
+                    value={r.angle}
+                    aria-valuetext={`${r.angle} degrees`}
+                    onChange={(e) => set({ angle: Number(e.target.value) })}
+                  />
+                  <output htmlFor="gh-angle">{r.angle}°</output>
+                </div>
+              )}
+              {(r.shape === "twotone" || r.shape === "rainbow" || r.shape === "ribbon") && (
+                <div className="gh-dial">
+                  <label htmlFor="gh-tilt">light ↔ dark across</label>
+                  <input
+                    id="gh-tilt"
+                    type="range"
+                    min={-100}
+                    max={100}
+                    step={5}
+                    value={Math.round(r.tilt * 100)}
+                    aria-valuetext={r.tilt === 0 ? "none" : `${pct(Math.abs(r.tilt))} ${r.tilt > 0 ? "lighter" : "darker"} first`}
+                    onChange={(e) => set({ tilt: Number(e.target.value) / 100 })}
+                  />
+                  <output htmlFor="gh-tilt">{Math.round(r.tilt * 100)}</output>
+                </div>
+              )}
+              {r.shape === "warped" && (
+                <div className="gh-dial">
+                  <label htmlFor="gh-bend">bend</label>
+                  <input
+                    id="gh-bend"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(r.bend * 100)}
+                    aria-valuetext={pct(r.bend)}
+                    onChange={(e) => set({ bend: Number(e.target.value) / 100 })}
+                  />
+                  <output htmlFor="gh-bend">{pct(r.bend)}</output>
+                </div>
+              )}
+              {r.shape === "ribbon" && (
+                <fieldset className="gh-fieldset gh-dial">
+                  <legend>runs</legend>
+                  <div className="gh-radios">
+                    <label><input type="radio" name="gh-across" checked={r.across} onChange={() => set({ across: true })} /> left → right</label>
+                    <label><input type="radio" name="gh-across" checked={!r.across} onChange={() => set({ across: false })} /> top → bottom</label>
+                  </div>
+                </fieldset>
+              )}
+            </div>
+          </>
         )}
       </div>
     </PortalIntoView>
@@ -274,16 +300,25 @@ const ghCss = `
 }
 .gh-name:focus { border-color: #E08E6D; }
 .gh-studio-form :focus-visible { outline: 2px solid #E08E6D; outline-offset: 2px; }
-.gh-corners { display: flex; gap: 18px; justify-content: center; }
+.gh-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.gh-fieldset legend { padding: 0; margin-bottom: 8px; }
+.gh-corners { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
 .gh-corner { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 500 11px Outfit, sans-serif; color: #958E9C; letter-spacing: 2px; }
 .gh-corner input[type="color"] {
   width: 52px; height: 44px; border: none; border-radius: 10px; cursor: pointer; background: none; padding: 0;
 }
 .gh-corner input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .gh-corner input[type="color"]::-webkit-color-swatch { border: 1px solid #FFFFFF22; border-radius: 10px; }
-.gh-file { display: block; }
-.gh-file input[type="file"] { color: #ECE7E1; font-family: Outfit, sans-serif; font-size: 14px; }
-.gh-file span { display: block; color: #958E9C; font: 500 11px Outfit, sans-serif; margin-top: 6px; letter-spacing: 1px; }
+.gh-dials { display: flex; flex-direction: column; gap: 14px; max-width: 460px; width: 100%; margin: 4px auto 0; }
+.gh-dial { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 4px; color: #ECE7E1; font: 400 14px Outfit, sans-serif; }
+.gh-dial > label, .gh-dial > legend { grid-column: 1 / -1; font: 500 11px Outfit, sans-serif; letter-spacing: 2px; text-transform: uppercase; color: #958E9C; }
+.gh-ends { text-transform: none; letter-spacing: 0.5px; color: #958E9C; margin-left: 6px; }
+.gh-dial input[type="range"] { width: 100%; accent-color: #E08E6D; min-height: 28px; }
+.gh-dial output { font: 500 13px Outfit, sans-serif; color: #ECE7E1; min-width: 3.5em; text-align: right; }
+.gh-help { grid-column: 1 / -1; margin: 0; color: #958E9C; font: 400 13px/1.4 Outfit, sans-serif; }
+.gh-radios { display: flex; gap: 18px; flex-wrap: wrap; grid-column: 1 / -1; }
+.gh-radios label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.gh-radios input { accent-color: #E08E6D; }
 `;
 
 export default function Studio() {
@@ -311,11 +346,19 @@ function StudioWeb() {
   const [libraryView, setLibraryView] = useState<"grid" | "list">("grid");
   const editing = gradients.find((g) => g.id === editingId) ?? null;
 
-  const [mode, setMode] = useState<"corners" | "image">("corners");
   const [name, setName] = useState("");
-  // Every new gradient starts from a fresh engine v2 palette, not the same four colors.
-  const [corners, setCorners] = useState<string[]>(() => surpriseCorners(Date.now() >>> 0));
-  const [imageCanonical, setImageCanonical] = useState<string[] | null>(null);
+  // Every new gradient starts from a fresh surprise that passes at every size.
+  const [recipe, setRecipeRaw] = useState<Recipe>(() => surprise("corners"));
+  /** Set while editing an old image gradient (until a shape is picked). */
+  const [legacyCanonical, setLegacyCanonical] = useState<string[] | null>(null);
+  /** Last "fix it" result, with the recipe before it (for undo). */
+  const [fixMsg, setFixMsg] = useState<{ text: string; undo?: Recipe } | null>(null);
+  const setRecipe = (r: Recipe) => {
+    setRecipeRaw(r);
+    setLegacyCanonical(null);
+    setJustSaved(null);
+    setFixMsg(null);
+  };
   const [grid, setGrid] = useState<{ label: string; cols: number; rows: number }>(
     GRID_PRESETS[1],
   );
@@ -328,21 +371,18 @@ function StudioWeb() {
   };
 
   const canonical = useMemo(
-    () =>
-      mode === "image"
-        ? (imageCanonical ?? cornersToCanonical(DEFAULT_CORNERS))
-        : cornersToCanonical(corners),
-    [mode, imageCanonical, corners],
+    () => legacyCanonical ?? recipeField(recipe, CANONICAL_COLS, CANONICAL_ROWS).map(labToHex),
+    [legacyCanonical, recipe],
   );
 
-  // The solved field at the preview size: exact corner blend, or a smooth
-  // bicubic resample of the image grid — the same path play uses.
+  // The solved field at any size: the recipe painted exactly, or (old image
+  // gradients) a smooth bicubic resample of the stored grid — the same paths play uses.
   const fieldAt = useMemo(
     () => (cols: number, rows: number): Lab[] =>
-      mode === "corners"
-        ? bilinearField(toLabs4(corners), cols, rows)
-        : resampleField(canonical.map(hexToLab), CANONICAL_COLS, CANONICAL_ROWS, cols, rows),
-    [mode, corners, canonical],
+      legacyCanonical
+        ? resampleField(legacyCanonical.map(hexToLab), CANONICAL_COLS, CANONICAL_ROWS, cols, rows)
+        : recipeField(recipe, cols, rows),
+    [legacyCanonical, recipe],
   );
 
   const smooth = useMemo(() => fieldAt(32, 20).map(labToHex), [fieldAt]);
@@ -356,6 +396,29 @@ function StudioWeb() {
     () => readability(tileColors.map(hexToLab), grid.cols, grid.rows),
     [tileColors, grid],
   );
+  // The checker at every preview size, so switching sizes holds no surprises.
+  const verdicts = useMemo(
+    () =>
+      GRID_PRESETS.map((g) => ({
+        ...g,
+        verdict: legacyCanonical
+          ? (readability(quantizeField(fieldAt(g.cols, g.rows), g.cols, g.rows).map(hexToLab), g.cols, g.rows).ok ? "subtle" : "faint") as Verdict
+          : checkRecipe(recipe, g.cols, g.rows),
+      })),
+    [legacyCanonical, recipe, fieldAt],
+  );
+  const failsUpToGrid = verdicts.some((v) => v.cols * v.rows <= grid.cols * grid.rows && !verdictOk(v.verdict));
+
+  const fixIt = () => {
+    const fx = fixRecipe(recipe, grid, GRID_PRESETS);
+    if (!fx) {
+      setFixMsg({ text: "no small fix found at this size — try a smaller grid or colors that differ more" });
+      return;
+    }
+    const before = recipe;
+    setRecipe(fx.recipe);
+    setFixMsg({ text: `fixed: ${fx.summary}`, undo: before });
+  };
 
   // Exact square tiles that always fit: bounded by available width AND a
   // comfortable preview height — the full grid is visible at every size.
@@ -370,14 +433,20 @@ function StudioWeb() {
     ),
   );
 
-  const finalName = () => name.trim() || autoName(mode === "corners" ? corners : null, gradients.length);
+  const finalName = () => name.trim() || autoName(legacyCanonical ? null : recipe.colors, gradients.length);
+
+  /** What gets stored: plain four corners stay "corners"; every other shape is shared as its grid. */
+  const source = (): Pick<StudioGradient, "kind" | "canonical" | "corners" | "recipe"> =>
+    legacyCanonical
+      ? { kind: "image", canonical, corners: undefined, recipe: undefined }
+      : isPlainCorners(recipe)
+        ? { kind: "corners", canonical, corners: recipe.colors.slice(0, 4) as [string, string, string, string], recipe }
+        : { kind: "image", canonical, corners: undefined, recipe };
 
   const save = () => {
     const id = addGradient({
       name: finalName(),
-      kind: mode,
-      canonical,
-      corners: mode === "corners" ? [corners[0], corners[1], corners[2], corners[3]] : undefined,
+      ...source(),
     });
     setEditingId(null);
     setJustSaved(id);
@@ -387,9 +456,7 @@ function StudioWeb() {
     if (!editing) return;
     updateGradient(editing.id, {
       name: finalName(),
-      kind: mode,
-      canonical,
-      corners: mode === "corners" ? [corners[0], corners[1], corners[2], corners[3]] : undefined,
+      ...source(),
     });
     setJustSaved(editing.id);
     setEditingId(null);
@@ -400,9 +467,14 @@ function StudioWeb() {
     setEditingId(g.id);
     setJustSaved(null);
     setName(g.name);
-    setMode(g.kind);
-    if (g.kind === "corners" && g.corners) setCorners([...g.corners]);
-    else setImageCanonical(g.canonical);
+    setFixMsg(null);
+    if (g.recipe) {
+      setRecipeRaw(g.recipe);
+      setLegacyCanonical(null);
+    } else if (g.kind === "corners" && g.corners) {
+      setRecipeRaw(defaultRecipe("corners", [...g.corners]));
+      setLegacyCanonical(null);
+    } else setLegacyCanonical(g.canonical);
     if (Platform.OS === "web" && typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -466,7 +538,7 @@ function StudioWeb() {
       const board = await publish({
         name: g.name,
         kind: g.kind,
-        corners: g.corners,
+        corners: g.kind === "corners" ? g.corners : undefined,
         canonical: g.canonical,
       });
       updateGradient(g.id, { sharedId: board.id });
@@ -497,22 +569,29 @@ function StudioWeb() {
 
         <ScrollView contentContainerStyle={styles.content}>
           <View onLayout={onMeasure} collapsable={false} />
-          {/* Source mode */}
-          <View style={styles.modeRow}>
-            {(["corners", "image"] as const).map((m) => (
-              <Pressable accessibilityRole="button"
-                key={m}
-                style={[styles.modeChip, mode === m && styles.modeChipActive]}
-                onPress={() => {
-                  setMode(m);
-                  setJustSaved(null);
-                }}
-              >
-                <Text style={[styles.modeText, mode === m && styles.modeTextActive]}>
-                  {m === "corners" ? "corner colors" : "from image"}
-                </Text>
-              </Pressable>
-            ))}
+          {/* Board shape */}
+          <View style={styles.modeRow} accessibilityRole="radiogroup" accessibilityLabel="Board shape">
+            {SHAPES.map((m) => {
+              const on = !legacyCanonical && recipe.shape === m;
+              return (
+                <Pressable
+                  accessibilityRole="radio"
+                  aria-checked={on}
+                  key={m}
+                  style={[styles.modeChip, on && styles.modeChipActive]}
+                  onPress={() => {
+                    if (on) return;
+                    // Keep the colors you have where the new shape has room for them; surprise the rest.
+                    const fresh = surprise(m);
+                    const n = SHAPE_COLORS[m];
+                    const keep = legacyCanonical ? [] : recipe.colors.slice(0, n);
+                    setRecipe({ ...fresh, colors: [...keep, ...fresh.colors.slice(keep.length)], vivid: m === "rainbow" ? 1 : recipe.shape === "rainbow" ? fresh.vivid : recipe.vivid });
+                  }}
+                >
+                  <Text style={[styles.modeText, on && styles.modeTextActive]}>{SHAPE_LABELS[m]}</Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {/* DOM form: name + color pickers / file input */}
@@ -528,39 +607,20 @@ function StudioWeb() {
           )}
 
           <StudioForm
-            mode={mode}
+            legacy={legacyCanonical !== null}
             name={name}
             onName={setName}
-            corners={corners}
-            onCorner={(i, v) => {
-              const next = [...corners];
-              next[i] = v;
-              setCorners(next);
-              setJustSaved(null);
-            }}
-            onImage={(f) => {
-              sampleImage(f)
-                .then((c) => {
-                  setImageCanonical(c);
-                  setJustSaved(null);
-                  if (!name.trim()) setName(f.name.replace(/\.[^.]+$/, "").slice(0, 28));
-                })
-                .catch(() => {});
-            }}
+            recipe={recipe}
+            onRecipe={setRecipe}
           />
 
-          {mode === "corners" && (
-            <Pressable accessibilityRole="button"
-              style={styles.surprise}
-              onPress={() => {
-                setCorners(surpriseCorners(Date.now() >>> 0));
-                setJustSaved(null);
-              }}
-              accessibilityLabel="Suggest four corner colors"
-            >
-              <Text style={styles.surpriseText}>surprise me</Text>
-            </Pressable>
-          )}
+          <Pressable accessibilityRole="button"
+            style={styles.surprise}
+            onPress={() => setRecipe(surprise(recipe.shape))}
+            accessibilityLabel={`Suggest new ${SHAPE_LABELS[recipe.shape]} colors that pass at every size`}
+          >
+            <Text style={styles.surpriseText}>surprise me</Text>
+          </Pressable>
 
           {/* Smooth preview: the true 2D field, seamless */}
           <Text style={styles.sectionLabel}>preview</Text>
@@ -611,6 +671,35 @@ function StudioWeb() {
             <Text style={[styles.readLabel, !read.ok && styles.readLabelWarn]}>{read.label}</Text>
             <Text style={styles.readNote}>{read.note}</Text>
           </View>
+
+          <View style={styles.checkList} accessibilityLabel="Checker at every size">
+            {verdicts.map((v) => {
+              const ok = verdictOk(v.verdict);
+              return (
+                <Text key={v.label} style={[styles.checkItem, !ok && styles.checkItemWarn]}>
+                  {ok ? "✓" : "✗"} {v.label} · {VERDICT_TEXT[v.verdict]}
+                </Text>
+              );
+            })}
+          </View>
+
+          {!legacyCanonical && (failsUpToGrid || fixMsg) && (
+            <View style={styles.fixRow} accessibilityLiveRegion="polite">
+              {failsUpToGrid && (
+                <Pressable accessibilityRole="button" style={styles.fixButton} onPress={fixIt}
+                  accessibilityLabel={`Fix it: find the smallest change that passes up to ${grid.label}`}>
+                  <Text style={styles.fixButtonText}>fix it for {grid.label}</Text>
+                </Pressable>
+              )}
+              {fixMsg && <Text style={styles.fixNote}>{fixMsg.text}</Text>}
+              {fixMsg?.undo && (
+                <Pressable accessibilityRole="button" hitSlop={8} accessibilityLabel="Undo the fix"
+                  onPress={() => setRecipe(fixMsg.undo!)}>
+                  <Text style={styles.ghostButtonText}>undo</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
 
           {editing ? (
             <View style={styles.saveRow}>
@@ -728,7 +817,7 @@ function StudioWeb() {
                 <View style={styles.libraryInfo}>
                   <Text style={styles.libraryName}>{g.name}</Text>
                   <Text style={styles.libraryMeta}>
-                    {g.kind === "image" ? "image" : "corners"} · plays at any size
+                    {g.recipe ? SHAPE_LABELS[g.recipe.shape] : g.kind === "image" ? "image" : "four corners"} · plays at any size
                   </Text>
                 </View>
                 <Pressable accessibilityRole="button" style={styles.playChip} onPress={() => edit(g)} accessibilityLabel={`Edit ${g.name}`}>
@@ -805,7 +894,7 @@ const styles = StyleSheet.create({
   notice: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xxl, gap: spacing.sm },
   noticeTitle: { ...typeScale.heading, ...trackedUpper, color: palette.text, textAlign: "center" },
   noticeBody: { ...typeScale.body, color: palette.textDim, textAlign: "center" },
-  modeRow: { flexDirection: "row", gap: spacing.sm, justifyContent: "center" },
+  modeRow: { flexDirection: "row", gap: spacing.sm, justifyContent: "center", flexWrap: "wrap" },
   modeChip: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -898,6 +987,20 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   readRowWarn: { borderWidth: 1, borderColor: palette.accent },
+  checkList: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.lg, rowGap: 4, justifyContent: "center" },
+  checkItem: { ...typeScale.small, color: "#7FD1A8" },
+  checkItemWarn: { color: palette.accent },
+  fixRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: spacing.md },
+  fixButton: {
+    minHeight: 40,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: palette.accent,
+    justifyContent: "center",
+  },
+  fixButtonText: { ...typeScale.small, ...trackedUpper, color: palette.accent },
+  fixNote: { ...typeScale.small, color: palette.textDim },
   readLabel: { ...typeScale.small, ...trackedUpper, color: palette.text, minWidth: 84 },
   readLabelWarn: { color: palette.accent },
   readNote: { ...typeScale.small, color: palette.textDim, flex: 1 },
