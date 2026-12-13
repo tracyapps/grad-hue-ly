@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import GradientBackdrop from "@/components/GradientBackdrop";
@@ -137,7 +137,7 @@ export default function Community() {
               />
             </View>
           )}
-          ListHeaderComponent={
+          ListHeaderComponent={Platform.OS === "web" ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push(signedIn || !accountsAvailable() ? "/studio" : "/settings")}
@@ -150,13 +150,17 @@ export default function Community() {
                   : "sign in, then make a board in the studio and share it here"}
               </Text>
             </Pressable>
-          }
+          ) : undefined}
           ListEmptyComponent={
             loading ? (
               <ActivityIndicator color={palette.textDim} style={{ marginTop: spacing.xxl }} />
+            ) : error ? (
+              <Pressable accessibilityRole="button" onPress={() => void load(sort)}>
+                <Text style={styles.empty}>{error} · tap to retry</Text>
+              </Pressable>
             ) : (
               <Text style={styles.empty}>
-                {error ?? "no boards yet — be the first to share one from the studio"}
+                {Platform.OS === "web" ? "no boards yet — be the first to share one from the studio" : "no boards yet"}
               </Text>
             )
           }

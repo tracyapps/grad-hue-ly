@@ -90,6 +90,7 @@ const isJwt = (t: unknown): t is string => typeof t === "string" && t.split(".")
 
 /** A short-lived JWT for our own API (Authorization: Bearer …). */
 export async function apiToken(): Promise<string | null> {
+  if (!accountsAvailable()) return null;
   const tok = await call<{ token?: string }>("/token");
   if (isJwt(tok.data?.token)) return tok.data.token;
   const s = await call<SessionPayload>("/get-session");

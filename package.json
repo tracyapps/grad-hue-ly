@@ -47,6 +47,10 @@
   },
   "scripts": {
     "start": "expo start",
+    "beta:check": "expo lint && tsc --noEmit && vitest run",
+    "beta:android": "npx eas-cli@latest build --profile preview --platform android",
+    "beta:ios": "npx eas-cli@latest build --profile preview --platform ios",
+    "beta:simulator": "npx eas-cli@latest build --profile simulator --platform ios",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",

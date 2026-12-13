@@ -15,6 +15,9 @@
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://gradhuely.com"
+      },
+      "android": {
+        "buildType": "apk"
       }
     },
     "production": {
@@ -24,12 +27,9 @@
       }
     },
     "simulator": {
-      "extends": "development",
+      "extends": "preview",
       "ios": {
         "simulator": true
-      },
-      "android": {
-        "buildType": "apk"
       }
     }
   },

@@ -27,9 +27,11 @@ export default function MadeBy() {
         </Text>{" "}
         made this.
       </Text>
-      <Link href="/support" style={styles.support} accessibilityRole="link">
-        support her work →
-      </Link>
+      {WEB && (
+        <Link href="/support" style={styles.support} accessibilityRole="link">
+          support her work →
+        </Link>
+      )}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
@@ -63,13 +64,15 @@ export default function RootLayout() {
           <Stack.Screen name="zen" />
           <Stack.Screen name="endless" />
           <Stack.Screen name="community" />
-          <Stack.Screen name="account" />
           <Stack.Screen name="about" />
-          <Stack.Screen name="support" />
           <Stack.Screen name="gallery" />
           <Stack.Screen name="stats" />
           <Stack.Screen name="settings" />
-          <Stack.Screen name="studio" />
+          <Stack.Protected guard={Platform.OS === "web"}>
+            <Stack.Screen name="account" />
+            <Stack.Screen name="studio" />
+            <Stack.Screen name="support" />
+          </Stack.Protected>
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -1,6 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import type { Puzzle } from "@/engine";
+import type { BoardSource } from "./studio";
+
+export type RoundSource = Pick<BoardSource, "kind" | "canonical" | "corners"> & {
+  id: string;
+  name: string;
+  author?: string;
+};
 
 const KEY = "gradhuely-rounds-v1";
 export interface SavedRound {
@@ -11,6 +18,7 @@ export interface SavedRound {
   placement: number[];
   moves: number;
   cornerAssist: boolean;
+  community?: RoundSource;
 }
 
 export function roundId(puzzle: Puzzle, params: Record<string, string>, date?: string) {
@@ -27,6 +35,24 @@ function valid(r: SavedRound) {
 }
 
 export const useRounds = create<SavedRound[]>(() => []);
+
+// Keep the source with its unfinished round. A cold launch can then rebuild
+// the board without a network request, even if the player changes its size.
+export function savedCommunity(id: string): RoundSource | undefined {
+  const source = useRounds.getState().find(r =>
+    r.params.mode === "community" && r.params.id === id && r.community?.id === id
+  )?.community;
+  if (!source || typeof source.name !== "string" ||
+      (source.author !== undefined && typeof source.author !== "string")) return;
+  const hex = (color: unknown) => typeof color === "string" && /^#[a-f0-9]{6}$/i.test(color);
+  if (!Array.isArray(source.canonical) || source.canonical.length !== 12 * 18 ||
+      !source.canonical.every(hex)) return;
+  if (source.kind === "image" || (source.kind === "corners" &&
+      Array.isArray(source.corners) && source.corners.length === 4 && source.corners.every(hex))) {
+    return source;
+  }
+}
+
 let pending = Promise.resolve();
 
 export async function loadRounds() {

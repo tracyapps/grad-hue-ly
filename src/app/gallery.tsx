@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View , FlatList } from "react-native";
+import { FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import MiniBoard from "@/components/MiniBoard";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -137,7 +137,7 @@ export default function Gallery() {
         <ScreenHeader title="gallery" />
 
         <View style={styles.tabs} accessibilityRole="tablist">
-          {TABS.map((t) => (
+          {TABS.filter(t => t.id !== "studio" || Platform.OS === "web").map((t) => (
             <Pressable
               accessibilityRole="tab"
               aria-selected={tab === t.id}

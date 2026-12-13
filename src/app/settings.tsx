@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import GradientBackdrop from "@/components/GradientBackdrop";
 import ScreenHeader from "@/components/ScreenHeader";
+import { accountsAvailable } from "@/sync/auth";
 import { useAccount } from "@/sync/account";
 import { useProfile } from "@/state/profile";
 import { face, palette, radius, spacing, type as typeScale, trackedUpper } from "@/theme";
@@ -85,22 +86,24 @@ export default function Settings() {
           />
         </View>
 
-        <Text style={styles.sectionLabel}>account</Text>
+        <Text style={styles.sectionLabel}>{accountsAvailable() ? "account" : "info"}</Text>
         <View style={styles.group}>
-          <Pressable
-            accessibilityRole="link"
-            style={styles.studioRow}
-            onPress={() => router.push("/account")}
-            accessibilityLabel={signedIn ? `Account: signed in${username ? ` as ${username}` : ""}` : "Sign in or create an account"}
-          >
-            <View style={styles.toggleText}>
-              <Text style={styles.toggleLabel}>{signedIn ? (username ? `@${username}` : "your account") : "sign in or join"}</Text>
-              <Text style={styles.toggleHint}>
-                {signedIn ? "profile, sync, your shared boards" : "sync progress across your devices · share boards"}
-              </Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
+          {accountsAvailable() && (
+            <Pressable
+              accessibilityRole="link"
+              style={styles.studioRow}
+              onPress={() => router.push("/account")}
+              accessibilityLabel={signedIn ? `Account: signed in${username ? ` as ${username}` : ""}` : "Sign in or create an account"}
+            >
+              <View style={styles.toggleText}>
+                <Text style={styles.toggleLabel}>{signedIn ? (username ? `@${username}` : "your account") : "sign in or join"}</Text>
+                <Text style={styles.toggleHint}>
+                  {signedIn ? "profile, sync, your shared boards" : "sync progress across your devices · share boards"}
+                </Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          )}
           <Pressable accessibilityRole="link" style={styles.studioRow} onPress={() => router.push("/about")}>
             <View style={styles.toggleText}>
               <Text style={styles.toggleLabel}>about grad[hue]ly</Text>

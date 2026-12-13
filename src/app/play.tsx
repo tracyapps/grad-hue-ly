@@ -33,7 +33,8 @@ import {
 } from "@/engine";
 import { gridKey, useProfile } from "@/state/profile";
 import { gradientField, useStudio, type BoardSource } from "@/state/studio";
-import { useCommunity, type CommunityBoard } from "@/sync/community";
+import { savedCommunity, type RoundSource } from "@/state/rounds";
+import { useCommunity } from "@/sync/community";
 import { palette, type as typeScale } from "@/theme";
 
 type Params = {
@@ -73,15 +74,14 @@ export default function PlayRoute() {
   const exit = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/")), []);
 
   // Community boards may need a network fetch (deep links, "next" pages).
-  const [result, setResult] = useState<{ id: string; board: CommunityBoard | null }>();
+  const [result, setResult] = useState<{ id: string; board: RoundSource | null }>();
   const remote = result && result.id === p.id ? result.board : p.id ? "loading" : null;
   useEffect(() => {
     if (mode !== "community" || !p.id) return;
     let live = true;
     const id = p.id;
-    void useCommunity
-      .getState()
-      .get(p.id)
+    const saved = savedCommunity(id);
+    void (saved ? Promise.resolve(saved) : useCommunity.getState().get(id))
       .then((b) => live && setResult({ id, board: b }));
     return () => {
       live = false;
@@ -355,6 +355,10 @@ function BoardPlay({
       kind={mode}
       studioId={mode === "studio" ? source.id : undefined}
       boardId={mode === "community" ? source.id : undefined}
+      community={mode === "community" ? {
+        id: source.id, name: source.name, author: source.author,
+        kind: source.kind, canonical: source.canonical, corners: source.corners,
+      } : undefined}
       boardName={source.name}
       grid={gridKey(cols, rows)}
       title={source.name.toUpperCase().slice(0, 26)}

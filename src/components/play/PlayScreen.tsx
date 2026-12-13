@@ -24,7 +24,7 @@ import {
   type ZenSize,
   type ZenSubtlety,
 } from "@/engine";
-import { roundId, updateRound, useRounds } from "@/state/rounds";
+import { roundId, updateRound, useRounds, type RoundSource } from "@/state/rounds";
 import { useProfile } from "@/state/profile";
 import { hapticDrop, hapticSolve } from "@/lib/haptics";
 import { playSound } from "@/lib/sound";
@@ -57,6 +57,7 @@ interface PlayScreenProps {
   zenNonce?: number;
   boardId?: string;
   boardName?: string;
+  community?: RoundSource;
   title: string;
   subtitle: string;
   /** The main "keep going" action on the solved sheet. */
@@ -88,6 +89,7 @@ export default function PlayScreen({
   zenNonce,
   boardId,
   boardName,
+  community,
   title,
   subtitle,
   next,
@@ -138,8 +140,8 @@ export default function PlayScreen({
 
   const id = useMemo(() => roundId(puzzle, params, dateISO), [puzzle, params, dateISO]);
   const save = useCallback((tiles: number[], count: number) => {
-    void updateRound(id, { id, params, dateISO, title, placement: tiles, moves: count, cornerAssist });
-  }, [id, params, dateISO, title, cornerAssist]);
+    void updateRound(id, { id, params, dateISO, title, community, placement: tiles, moves: count, cornerAssist });
+  }, [id, params, dateISO, title, community, cornerAssist]);
   const [moves, setMoves] = useState(saved?.moves ?? 0);
   const [celebrateOrigin, setCelebrateOrigin] = useState<number | null>(null);
   const [sheetVisible, setSheetVisible] = useState(false);

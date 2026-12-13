@@ -11,6 +11,7 @@ import GradientBackdrop from "@/components/GradientBackdrop";
 import ScreenHeader from "@/components/ScreenHeader";
 import Logomark from "@/components/brand/Logomark";
 import Wordmark from "@/components/brand/Wordmark";
+import { accountsAvailable } from "@/sync/auth";
 import MadeBy from "@/components/MadeBy";
 import { palette, radius, spacing, type as typeScale, trackedUpper } from "@/theme";
 
@@ -64,7 +65,7 @@ export default function About() {
           <Section title="what it is">
             <P>
               every board is a smooth gradient of colored tiles. you get a moment to take it in, then the tiles
-              shuffle — your job is to put each one back where it belongs. no timers, no lives, no ads. just
+              shuffle — your job is to put each one back where it belongs. no timers, no lives, no ads on the board. just
               color, and as much time as you want.
             </P>
           </Section>
@@ -114,7 +115,7 @@ export default function About() {
 
           <Section title="made for everyone">
             <P>
-              drag, tap or keyboard — every way works the same. moves are announced to screen readers. “reduce
+              drag or tap to swap tiles. on the web, you can also use a keyboard. “reduce
               motion” (in settings, or your device’s setting) calms every animation. text meets WCAG AA contrast.
             </P>
             <P>
@@ -124,25 +125,32 @@ export default function About() {
 
           <Section title="the community">
             <P>
-              anyone signed in can share boards from the studio. be kind with names; boards that aren’t can be hidden.
+              players can sign in at gradhuely.com and share boards from the studio. be kind with names; boards that aren’t can be hidden.
               boards have to pass the same readability check as the studio before they’re shared.
             </P>
           </Section>
 
-          <Section title="your data">
-            <P>
-              signing in is optional — everything works without an account. if you sign in, we keep your email (to
-              send sign-in codes), your progress and studio library (so they follow you), your community name, and
-              any boards you share. no ads, no trackers, nothing sold. you can erase all of it from your account page.
-            </P>
-            <Go label="your account" to="/account" />
-          </Section>
-
-          <Section title="keep it free">
-            <P>grad[hue]ly has no ads and no paywalls. if you’d like to chip in, any amount helps.</P>
-            <Go label="support her work" to="/support" />
-          </Section>
-
+          {accountsAvailable() ? (
+            <Section title="your data">
+              <P>
+                signing in is optional — everything works without an account. if you sign in, we keep your email (to
+                send sign-in codes), your progress and studio library (so they follow you), your community name, and
+                any boards you share. no ads, no trackers, nothing sold. you can erase all of it from your account page.
+              </P>
+              <Go label="your account" to="/account" />
+            </Section>
+          ) : (
+            <Section title="your data">
+              <P>this device saves your settings, completed puzzles and up to 12 unfinished boards. clearing local data can erase your progress.</P>
+              <P>journey, endless and today work offline. you need a connection to browse community boards. once you make a move, you can finish that board offline.</P>
+            </Section>
+          )}
+          {Platform.OS === "web" && (
+            <Section title="keep it free">
+              <P>grad[hue]ly has no ads and no paywalls. if you’d like to chip in, any amount helps.</P>
+              <Go label="support her work" to="/support" />
+            </Section>
+          )}
           <Section title="say hi">
             <P>questions, ideas, a board you love? write to us.</P>
             <Pressable accessibilityRole="link" onPress={() => void Linking.openURL("mailto:hue@gradhuely.com")} hitSlop={6}>
@@ -152,7 +160,7 @@ export default function About() {
 
           <View style={styles.footerWrap}>
             <MadeBy />
-            <Text style={styles.footer}>set in Google Sans Flex</Text>
+            <Text style={styles.footer}>{Platform.OS === "web" ? "set in Google Sans Flex" : "set in Outfit"}</Text>
           </View>
         </ScrollView>
       </SafeAreaView>

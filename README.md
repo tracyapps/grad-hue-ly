@@ -87,3 +87,46 @@ node scripts/e2e/community-flow.mjs
 
 Drag a tile onto another, **or** tap two tiles, **or** (web) use the arrow keys
 and Space/Enter. Escape puts a picked-up tile back.
+
+## Native beta
+
+Run `npm run beta:check` before a build. For a first EAS build, sign in with
+`npx eas-cli@latest login` and link the project with `npx eas-cli@latest init`.
+Choose the existing gradhuely project if one is already registered.
+The preview profiles bundle the game and run without Metro or expo-dev-client.
+The separate development profile requires `npx expo install expo-dev-client`.
+
+| Command | Target |
+| --- | --- |
+| `npm run beta:android` | Internal APK for Android phones, tablets or emulators |
+| `npm run beta:simulator` | iPhone or iPad simulator, no physical device signing |
+| `npm run beta:ios` | Internal signed iPhone and iPad build for registered devices |
+
+Register physical iOS devices with `npx eas-cli@latest device:create` before
+building. Preview reads live public boards and reports solves to gradhuely.com.
+Accounts, Studio creation and tip links stay on the web during this beta.
+
+### On-device checks
+
+- Start Journey in airplane mode, then swap the outer tiles by drag and by tap.
+  Rotate mid-puzzle. Leave using the back button and resume.
+- On a 14×20 Endless board, note the moves, force-close and reopen. Check
+  placement, corner locks and count. Finish and verify the saved round clears.
+- Open a Community puzzle online, make a swap, then go offline and relaunch.
+  Resume and make another swap. Reconnect and retry the Community list.
+- Check sound, haptics, reduced motion, safe areas and large text on both platforms.
+
+The offline regression test accepts a web export directory. Run
+`npx expo export --platform web` then `node scripts/e2e/offline-community.mjs dist`.
+
+### Release model
+
+Keep the beta and website ad-free. For the public native release, try one
+stationary ad below the main menu, away from play controls. Reserve space
+before loading so a late ad cannot move a button under a finger. Never show
+ads during play, on completion, or between boards. Keep all puzzles free.
+Offer permanent removal through a single non-consumable purchase with a
+restore action. Verify purchases and restoration in both stores' sandboxes
+before enabling ads. Keep ads hidden while purchase status is unknown.
+Compare net proceeds against hosting and developer fees before adding any
+placements. No ad or purchase SDK is included yet.
