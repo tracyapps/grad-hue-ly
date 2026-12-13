@@ -94,3 +94,19 @@ export {
   DEFAULT_WORLD_SEED,
   type Puzzle,
 } from "./puzzle";
+export {
+  recipeField,
+  checkRecipe,
+  fixRecipe,
+  surpriseRecipe,
+  defaultRecipe,
+  colorLabels,
+  verdictOk,
+  SHAPE_COLORS,
+  SHAPE_LABELS,
+  type Recipe,
+  type RecipeShape,
+  type Verdict,
+  type Fix,
+  type GridSize,
+} from "./studioRecipe";

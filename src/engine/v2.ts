@@ -33,7 +33,7 @@ import { Rng, hashSeed } from "./rng";
 
 export const V2 = {
   /** How often each board shape is rolled. */
-  shapeWeights: { sweep: 22, corners: 20, angled: 14, warped: 9, ribbon: 4 } as Record<V2Shape, number>,
+  shapeWeights: { sweep: 22, corners: 20, angled: 14, warped: 9, ribbon: 4, arc: 10 } as Record<V2Shape, number>,
   /** Picked colors sit at this fraction of their hue's most vivid possible. */
   intensity: [0.75, 0.95] as [number, number],
   /** Extra vividness for sweep boards (the v1 moods run soft). */
@@ -65,6 +65,15 @@ export const V2 = {
   /** Contrast bumps per roll and bump size. (The try budget is in maxAttempts.) */
   bumps: 3,
   bump: 1.15,
+  /**
+   * Hue-path blending ("vivid"). 0 = straight OKLab mix (colors meet through
+   * gray in the middle), 1 = OKLCH (keeps colorfulness, travels round the hue
+   * wheel). Rolled per board inside this range; share of boards that get it.
+   */
+  vivid: [0.35, 0.8] as [number, number],
+  vividShare: 0.6,
+  /** Minimum agreement (cosine) between opposite edges of a corner set. */
+  edgeAgree: 0.35,
 };
 
 /** Two tiles closer than this look the same (matches puzzle.ts LOOKALIKE). */
@@ -74,7 +83,7 @@ const ROUNDING_MARGIN = 0.005;
 /** Cap on tries per board, by size (big boards cost more per try). */
 const maxAttempts = (n: number) => Math.max(8, Math.min(24, Math.round(3600 / n)));
 
-export type V2Shape = "sweep" | "corners" | "angled" | "warped" | "ribbon";
+export type V2Shape = "sweep" | "corners" | "angled" | "warped" | "ribbon" | "arc";
 
 // ============================================================ layout
 
@@ -183,7 +192,7 @@ export function eyeStep(x: Lab, y: Lab): number {
 
 const SCHEMES = ["tetrad", "complement", "triad", "split", "analogous", "duotone", "wild"] as const;
 
-interface PaletteBias {
+export interface PaletteBias {
   /** Center-hue window (degrees) to start from, e.g. a chapter mood. */
   hue?: [number, number];
   /** Scales intensity (soft chapters stay soft). */
@@ -191,7 +200,7 @@ interface PaletteBias {
 }
 
 /** `n` colors "around the ring" (for corners: TL → TR → BR → BL). */
-function pickColors(rng: Rng, n: number, bias: PaletteBias): Lab[] {
+export function pickColors(rng: Rng, n: number, bias: PaletteBias): Lab[] {
   const s = rng.pick(SCHEMES);
   const base = bias.hue ? rng.range(bias.hue[0], bias.hue[1]) : rng.range(0, 360);
   const dir = rng.bool() ? 1 : -1;
@@ -224,9 +233,79 @@ function pickColors(rng: Rng, n: number, bias: PaletteBias): Lab[] {
 
 type Sampler = (u: number, v: number) => Lab;
 
-function cornerSampler([tl, tr, br, bl]: Lab[]): Sampler {
-  return (u, v) => mixN([tl, tr, bl, br], [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v]);
+/**
+ * Hue angles unwrapped so a weighted mix of them is continuous: each color
+ * takes the shortest arc from the one before it (ring order for corners,
+ * stop order for ribbons).
+ */
+function unwrapHues(cs: Lab[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < cs.length; i++) {
+    const h = Math.atan2(cs[i].b, cs[i].a);
+    if (i === 0) {
+      out.push(h);
+      continue;
+    }
+    let d = h - out[i - 1];
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    out.push(out[i - 1] + d);
+  }
+  return out;
 }
+
+/**
+ * Weighted mix with an optional hue-path blend. `vivid` 0 = OKLab (today),
+ * 1 = OKLCH: same lightness, but chroma and hue are mixed as numbers, so two
+ * vivid colors stay vivid all the way across instead of dipping through gray.
+ */
+function vividMix(cs: Lab[], hs: number[], ws: number[], vivid: number): Lab {
+  const m = mixN(cs, ws);
+  if (vivid <= 0) return m;
+  let s = 0;
+  let c = 0;
+  let h = 0;
+  for (let i = 0; i < cs.length; i++) {
+    s += ws[i];
+    c += chroma(cs[i]) * ws[i];
+    h += hs[i] * ws[i];
+  }
+  c /= s;
+  h /= s;
+  return { l: m.l, a: m.a + (c * Math.cos(h) - m.a) * vivid, b: m.b + (c * Math.sin(h) - m.b) * vivid };
+}
+
+function cornerSampler([tl, tr, br, bl]: Lab[], vivid = 0): Sampler {
+  const cs = [tl, tr, bl, br];
+  const [htl, htr, hbr, hbl] = unwrapHues([tl, tr, br, bl]);
+  const hs = [htl, htr, hbl, hbr];
+  return (u, v) => vividMix(cs, hs, [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v], vivid);
+}
+
+/**
+ * Corner sets whose opposite edges run in opposing directions flatten out in
+ * the middle (the top edge goes one way, the bottom the other, and halfway
+ * down they cancel). That was the #1 reason "corners" boards failed. Keep
+ * sets whose opposite edges agree at least a little (cosine ≥ `min`).
+ */
+export function edgesAgree([tl, tr, br, bl]: Lab[], min = V2.edgeAgree): boolean {
+  const d = (x: Lab, y: Lab) => [y.l - x.l, 2 * (y.a - x.a), 2 * (y.b - x.b)];
+  const cos = (p: number[], q: number[]) =>
+    (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / Math.max(1e-9, Math.hypot(...p) * Math.hypot(...q));
+  return cos(d(tl, tr), d(bl, br)) >= min && cos(d(tl, bl), d(tr, br)) >= min;
+}
+
+function pickCorners(rng: Rng, bias: PaletteBias): Lab[] {
+  let first: Lab[] | null = null;
+  for (let i = 0; i < 12; i++) {
+    const cs = pickColors(rng, 4, bias);
+    first ??= cs;
+    if (edgesAgree(cs)) return cs;
+  }
+  return first!;
+}
+
+const rollVivid = (rng: Rng) => (rng.next() < V2.vividShare ? rng.range(V2.vivid[0], V2.vivid[1]) : 0);
 
 interface ShapeCtx {
   rng: Rng;
@@ -263,9 +342,9 @@ function makeSampler(shape: V2Shape, c: ShapeCtx): Sampler {
       };
     }
     case "corners":
-      return cornerSampler(pickColors(rng, 4, c.bias));
+      return cornerSampler(V2.edgeAgree > -1 ? pickCorners(rng, c.bias) : pickColors(rng, 4, c.bias), rollVivid(rng));
     case "warped": {
-      const base = cornerSampler(pickColors(rng, 4, c.bias));
+      const base = cornerSampler(V2.edgeAgree > -1 ? pickCorners(rng, c.bias) : pickColors(rng, 4, c.bias), rollVivid(rng));
       const amp = rng.range(0.06, 0.12);
       const f = rng.range(0.5, 1.0);
       const p1 = rng.range(0, TAU);
@@ -279,6 +358,8 @@ function makeSampler(shape: V2Shape, c: ShapeCtx): Sampler {
     }
     case "angled": {
       const [a, b] = pickColors(rng, 2, c.bias);
+      const vv = rollVivid(rng);
+      const hab = unwrapHues([a, b]);
       const th = rng.range(0, TAU);
       const dx = Math.cos(th);
       const dy = Math.sin(th);
@@ -287,14 +368,45 @@ function makeSampler(shape: V2Shape, c: ShapeCtx): Sampler {
       return (u, v) => {
         const p = ((u - 0.5) * dx + (v - 0.5) * dy) / reach + 0.5;
         const q = ((u - 0.5) * -dy + (v - 0.5) * dx) / reach;
-        const m = mix(a, b, p);
+        const m = vividMix([a, b], hab, [1 - p, p], vv);
         return { ...m, l: m.l + q * lightSpan };
+      };
+    }
+    case "arc": {
+      // A trip the LONG way round the hue wheel between two colors, with a
+      // lightness tilt across it: a full-spectrum board.
+      const [a, b] = pickColors(rng, 2, c.bias);
+      const ha = Math.atan2(a.b, a.a);
+      let hb = Math.atan2(b.b, b.a);
+      let d = hb - ha;
+      while (d > Math.PI) d -= TAU;
+      while (d < -Math.PI) d += TAU;
+      // long way round, but not all the way (no repeat of a hue)
+      d = d >= 0 ? d - TAU : d + TAU;
+      d = Math.sign(d) * Math.min(Math.abs(d), rng.range(3.4, 4.6));
+      hb = ha + d;
+      const th = rng.range(0, TAU);
+      const dx = Math.cos(th);
+      const dy = Math.sin(th);
+      const reach = Math.abs(dx) + Math.abs(dy);
+      const lightSpan = rng.range(0.2, 0.36) * (rng.bool() ? 1 : -1);
+      const ca = chroma(a);
+      const cb = chroma(b);
+      return (u, v) => {
+        const p = ((u - 0.5) * dx + (v - 0.5) * dy) / reach + 0.5;
+        const q = ((u - 0.5) * -dy + (v - 0.5) * dx) / reach;
+        const h = ha + (hb - ha) * p;
+        const cc = ca + (cb - ca) * p;
+        const l = a.l + (b.l - a.l) * p + q * lightSpan;
+        return { l, a: cc * Math.cos(h), b: cc * Math.sin(h) };
       };
     }
     case "ribbon": {
       const n = 3 + rng.int(2);
       const stops = pickColors(rng, n, c.bias);
       const across = rng.bool();
+      const vv = rollVivid(rng);
+      const hs = unwrapHues(stops);
       const lightSpan = rng.range(0.15, 0.3) * (rng.bool() ? 1 : -1);
       const binom = (k: number) => {
         let r = 1;
@@ -304,7 +416,7 @@ function makeSampler(shape: V2Shape, c: ShapeCtx): Sampler {
       return (u, v) => {
         const p = across ? u : v;
         const q = across ? v : u;
-        const m = mixN(stops, stops.map((_, k) => binom(k) * p ** k * (1 - p) ** (n - 1 - k)));
+        const m = vividMix(stops, hs, stops.map((_, k) => binom(k) * p ** k * (1 - p) ** (n - 1 - k)), vv);
         return { ...m, l: m.l + (q - 0.5) * lightSpan };
       };
     }
@@ -678,10 +790,11 @@ export function generateFieldV2(seed: number, spec: V2Spec, layout: BoardLayout 
       const raw = shapeToStep(sampled, layout, target);
       const { labs: fit, k: fitScale } = fitToScreen(raw);
       let labs = smoothDial(raw, layout, target, fit);
-      let report = checkBoard(labs, layout, ROUNDING_MARGIN);
+      const check = (ls: Lab[]) => checkBoard(ls, layout, ROUNDING_MARGIN);
+      let report = check(labs);
       if (!passes(report, n) && labs !== raw) {
         // The plain fit-to-screen version barely bends — a quieter but clean fallback.
-        const fitReport = checkBoard(fit, layout, ROUNDING_MARGIN);
+        const fitReport = check(fit);
         if (passes(fitReport, n)) {
           labs = fit;
           report = fitReport;
