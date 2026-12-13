@@ -77,6 +77,7 @@ export const useStudio = create<StudioState>()(
     }),
     {
       name: "gradhuely-studio",
+      skipHydration: true,
       storage: createJSONStorage(() => AsyncStorage),
       version: 2,
       migrate: (persisted) => {

@@ -40,8 +40,8 @@ export function neighborIndices(grid: GridSpec, i: number): number[] {
 }
 
 /** All 4-adjacent index pairs (each unordered pair once). */
-export function adjacentPairs(grid: GridSpec): Array<[number, number]> {
-  const pairs: Array<[number, number]> = [];
+export function adjacentPairs(grid: GridSpec): [number, number][] {
+  const pairs: [number, number][] = [];
   for (let i = 0; i < grid.cells.length; i++) {
     const { x, y } = grid.cells[i];
     if (x < grid.cols - 1) pairs.push([i, i + 1]);

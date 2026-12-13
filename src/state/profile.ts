@@ -225,6 +225,7 @@ export const useProfile = create<ProfileState>()(
     }),
     {
       name: "gradhuely-profile",
+      skipHydration: true,
       storage: createJSONStorage(() => AsyncStorage),
       version: 3,
       // Older saves lack newer settings keys; deep-merge so every key exists.

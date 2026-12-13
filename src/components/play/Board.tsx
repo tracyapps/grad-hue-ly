@@ -214,9 +214,8 @@ export default function Board({
   const [cursor, setCursor] = useState<number | null>(null); // keyboard only
   const [announcement, setAnnouncement] = useState("");
 
-  useEffect(() => {
-    if (!canPlay) setSelected(null);
-  }, [canPlay]);
+  // A new reveal must not inherit a pending tap from the previous round.
+  if (!canPlay && selected !== null) setSelected(null);
 
   const activate = useCallback(
     (cell: number) => {
@@ -245,7 +244,9 @@ export default function Board({
 
   // Latest handlers for the window key listener without re-subscribing.
   const keyState = useRef({ activate, phase, onIntroTapped, cursor, selected });
-  keyState.current = { activate, phase, onIntroTapped, cursor, selected };
+  useEffect(() => {
+    keyState.current = { activate, phase, onIntroTapped, cursor, selected };
+  }, [activate, phase, onIntroTapped, cursor, selected]);
 
   useEffect(() => {
     if (!keyboard || Platform.OS !== "web" || typeof window === "undefined") return;
@@ -328,26 +329,26 @@ export default function Board({
           const sy = e.y - e.translationY;
           const cell = cellFromPoint(sx, sy);
           if (cell < 0 || lockedFlags[cell]) return;
-          dragCell.value = cell;
-          ghostX.value = e.x;
-          ghostY.value = e.y;
-          hoverCell.value = cellFromPoint(e.x, e.y);
+          dragCell.set(cell);
+          ghostX.set(e.x);
+          ghostY.set(e.y);
+          hoverCell.set(cellFromPoint(e.x, e.y));
           runOnJS(beginGhost)(cell, placement[cell]);
         })
         .onUpdate((e) => {
           "worklet";
           if (dragCell.value < 0) return;
-          ghostX.value = e.x;
-          ghostY.value = e.y;
-          hoverCell.value = cellFromPoint(e.x, e.y);
+          ghostX.set(e.x);
+          ghostY.set(e.y);
+          hoverCell.set(cellFromPoint(e.x, e.y));
         })
         .onEnd((e) => {
           "worklet";
           const from = dragCell.value;
           if (from < 0) return;
           const target = cellFromPoint(e.x, e.y);
-          dragCell.value = -1;
-          hoverCell.value = -1;
+          dragCell.set(-1);
+          hoverCell.set(-1);
           runOnJS(endGhost)();
           if (target >= 0 && target !== from && !lockedFlags[target]) {
             runOnJS(onSwap)(from, target);
@@ -356,8 +357,8 @@ export default function Board({
         .onFinalize(() => {
           "worklet";
           if (dragCell.value >= 0) {
-            dragCell.value = -1;
-            hoverCell.value = -1;
+            dragCell.set(-1);
+            hoverCell.set(-1);
             runOnJS(endGhost)();
           }
         }),
@@ -396,7 +397,10 @@ export default function Board({
 
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
-    const w = Math.max(0, width - BOARD_PADDING * 2);
+    // Keep the outer tiles clear of system back gestures on touch screens.
+    const touch = Platform.OS !== "web" || (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
+    const horizontalPadding = touch ? 26 : BOARD_PADDING;
+    const w = Math.max(0, width - horizontalPadding * 2);
     const h = Math.max(0, height - BOARD_PADDING * 2);
     setBoardSize((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
   }, []);

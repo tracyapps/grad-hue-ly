@@ -149,7 +149,7 @@ function TerrainBackdrop({
   variant: "hero" | "ambient";
 }) {
   // Web-only: the RN View's ref is the underlying DOM node.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const hostRef = useRef<any>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const terrainRef = useRef<Terrain | null>(null);

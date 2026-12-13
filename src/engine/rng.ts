@@ -6,7 +6,7 @@
  */
 
 /** Hash arbitrary string/number parts into a 32-bit seed (cyrb128-style). */
-export function hashSeed(...parts: Array<string | number>): number {
+export function hashSeed(...parts: (string | number)[]): number {
   const str = parts.join("|");
   let h1 = 1779033703;
   let h2 = 3144134277;

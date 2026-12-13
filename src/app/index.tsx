@@ -11,7 +11,8 @@ import Logomark from "@/components/brand/Logomark";
 import Wordmark from "@/components/brand/Wordmark";
 import { useAccount } from "@/sync/account";
 import { accountsAvailable } from "@/sync/auth";
-import { useProfile } from "@/state/profile";
+import { useRounds } from "@/state/rounds";
+import { parseGrid, useProfile } from "@/state/profile";
 import GradientBackdrop from "@/components/GradientBackdrop";
 import Onboarding from "@/components/play/Onboarding";
 import { face, font, palette, radius, spacing, type as typeScale, trackedUpper } from "@/theme";
@@ -27,6 +28,7 @@ export default function Home() {
   const syncing = useAccount((s) => s.syncing);
   const username = useAccount((s) => s.username);
   const todayKey = new Date().toISOString().slice(0, 10);
+  const recent = useRounds(s => s.find(r => !r.dateISO || r.dateISO === todayKey));
   const journeySize = useProfile((s) => s.settings.journeySize);
   const endless = useProfile((s) => s.settings.endless);
   const updateSettings = useProfile((s) => s.updateSettings);
@@ -72,6 +74,24 @@ export default function Home() {
           <Wordmark size={46} />
         </View>
         <Text style={styles.tagline}>endless gradients, at your pace</Text>
+
+        {recent && (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.resume}
+            onPress={() => {
+              const { journey, ...params } = recent.params;
+              if (journey) {
+                const dimensions = parseGrid(journey);
+                updateSettings({ journeySize: dimensions ? { mode: "fixed", ...dimensions } : { ...journeySize, mode: "grow" } });
+              }
+              router.push({ pathname: "/play", params });
+            }}
+          >
+            <Text style={styles.cardKicker}>resume · {recent.title}</Text>
+            <Text style={styles.sizeChipText}>{recent.moves} {recent.moves === 1 ? "move" : "moves"} ›</Text>
+          </Pressable>
+        )}
 
         {/* Continue */}
         <Pressable
@@ -279,6 +299,11 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   cardHalf: { flex: 1 },
+  resume: {
+    minHeight: 48, paddingHorizontal: spacing.md, flexDirection: "row", flexWrap: "wrap",
+    alignItems: "center", justifyContent: "space-between", borderRadius: radius.pill,
+    backgroundColor: "#17141BD9",
+  },
   cardKicker: { ...typeScale.small, ...trackedUpper, color: palette.accent },
   cardTitle: { ...typeScale.heading, color: palette.text, marginTop: 2 },
   cardMeta: { ...typeScale.small, color: palette.textFaint, marginTop: 2 },

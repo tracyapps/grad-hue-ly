@@ -1,8 +1,11 @@
 /** Calls to our own /api routes (same origin on the web build). */
 
+import { Platform } from "react-native";
+
 import { apiToken } from "./auth";
 
-const API = process.env.EXPO_PUBLIC_API_URL ?? "";
+/** Web calls its own origin; the native apps have no origin, so they call the live site. */
+const API = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === "web" ? "" : "https://gradhuely.com");
 export const apiUrl = (path: string) => `${API}${path}`;
 
 export class ApiError extends Error {

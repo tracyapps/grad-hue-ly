@@ -235,10 +235,10 @@ function PickName({ onDone }: { onDone: () => void }) {
         <Avatar seed={value || "you"} size={64} />
       </View>
       <Text style={styles.h1} accessibilityRole="header" aria-level={2}>
-        you're in. one more thing
+        you’re in. one more thing
       </Text>
       <Text style={styles.lead}>
-        pick a community name. it's shown as @name on boards you share — your email never is.
+        pick a community name. it’s shown as @name on boards you share — your email never is.
       </Text>
       <Text style={styles.fieldLabel}>community name</Text>
       <View style={styles.inputRow}>
@@ -451,8 +451,8 @@ function Profile() {
       {confirmErase && (
         <View style={[styles.card, styles.dangerCard]} accessibilityLiveRegion="polite">
           <Text style={styles.lead}>
-            this permanently deletes your synced progress, your community name and every board you've shared.
-            progress on this device stays. it can't be undone.
+            this permanently deletes your synced progress, your community name and every board you’ve shared.
+            progress on this device stays. it can’t be undone.
           </Text>
           <View style={styles.row}>
             <Button

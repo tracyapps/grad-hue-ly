@@ -27,7 +27,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const P = ({ children }: { children: ReactNode }) => <Text style={styles.p}>{children}</Text>;
 
-function Keys({ rows }: { rows: Array<[string, string]> }) {
+function Keys({ rows }: { rows: [string, string][] }) {
   return (
     <View style={styles.keys}>
       {rows.map(([k, v]) => (
@@ -107,25 +107,25 @@ export default function About() {
           <Section title="fair boards">
             <P>
               every board is built so neighboring steps are even, no two tiles in different places look alike, and
-              every color fits on an ordinary screen. bigger boards take smaller steps — there's only so much color
-              to go around — but never so small that a typical screen can't show the difference.
+              every color fits on an ordinary screen. bigger boards take smaller steps — there’s only so much color
+              to go around — but never so small that a typical screen can’t show the difference.
             </P>
           </Section>
 
           <Section title="made for everyone">
             <P>
               drag, tap or keyboard — every way works the same. moves are announced to screen readers. “reduce
-              motion” (in settings, or your device's setting) calms every animation. text meets WCAG AA contrast.
+              motion” (in settings, or your device’s setting) calms every animation. text meets WCAG AA contrast.
             </P>
             <P>
-              if something gets in your way, please tell us — that's a bug, and we'll fix it.
+              if something gets in your way, please tell us — that’s a bug, and we’ll fix it.
             </P>
           </Section>
 
           <Section title="the community">
             <P>
-              anyone signed in can share boards from the studio. be kind with names; boards that aren't can be hidden.
-              boards have to pass the same readability check as the studio before they're shared.
+              anyone signed in can share boards from the studio. be kind with names; boards that aren’t can be hidden.
+              boards have to pass the same readability check as the studio before they’re shared.
             </P>
           </Section>
 
@@ -139,7 +139,7 @@ export default function About() {
           </Section>
 
           <Section title="keep it free">
-            <P>grad[hue]ly has no ads and no paywalls. if you'd like to chip in, any amount helps.</P>
+            <P>grad[hue]ly has no ads and no paywalls. if you’d like to chip in, any amount helps.</P>
             <Go label="support her work" to="/support" />
           </Section>
 

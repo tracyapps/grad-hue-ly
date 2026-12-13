@@ -1,6 +1,6 @@
 /** Pick your public @name — shown on every board you share. */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useAccount } from "@/sync/account";
 import { palette, radius, spacing, type as typeScale, trackedUpper } from "@/theme";
@@ -12,18 +12,15 @@ export default function UsernamePrompt({
   visible: boolean;
   onDone: (saved: boolean) => void;
 }) {
+  return visible ? <UsernameForm onDone={onDone} /> : null;
+}
+
+function UsernameForm({ onDone }: { onDone: (saved: boolean) => void }) {
   const current = useAccount((s) => s.username);
   const setUsername = useAccount((s) => s.setUsername);
   const [value, setValue] = useState(current ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (visible) {
-      setValue(current ?? "");
-      setError(null);
-    }
-  }, [visible, current]);
 
   const save = async () => {
     setBusy(true);
@@ -34,14 +31,14 @@ export default function UsernamePrompt({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => onDone(false)}>
+    <Modal visible transparent animationType="fade" onRequestClose={() => onDone(false)}>
       <View style={styles.backdrop}>
         <View style={styles.sheet} aria-modal>
           <Text style={styles.title} accessibilityRole="header">
             {current ? "change your username" : "pick a username"}
           </Text>
           <Text style={styles.body}>
-            it's shown as @name on boards you share. letters, numbers, dots, dashes and underscores.
+            it’s shown as @name on boards you share. letters, numbers, dots, dashes and underscores.
           </Text>
           <View style={styles.inputRow}>
             <Text style={styles.at}>@</Text>

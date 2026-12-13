@@ -45,6 +45,8 @@ example
 # local
 .zcode/
 .DS_Store
+.vscode/
 dist-e2e/
 example-screenshots/
 _design/
+_spikes/

@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { FlatList } from "react-native";
+import { Pressable, StyleSheet, Text, View , FlatList } from "react-native";
 import MiniBoard from "@/components/MiniBoard";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -92,7 +91,7 @@ function CreationCard({ g, best }: { g: StudioGradient; best?: number }) {
 }
 
 type Tab = "all" | "level" | "today" | "zen" | "studio" | "community";
-const TABS: Array<{ id: Tab; label: string }> = [
+const TABS: { id: Tab; label: string }[] = [
   { id: "all", label: "all solved" },
   { id: "level", label: "journey" },
   { id: "zen", label: "endless" },
@@ -162,7 +161,7 @@ export default function Gallery() {
             ListHeaderComponent={
               gradients.length ? (
                 <Text style={styles.intro}>
-                  everything you've saved in the studio. share one from the studio to put it in the community.
+                  everything you’ve saved in the studio. share one from the studio to put it in the community.
                 </Text>
               ) : undefined
             }

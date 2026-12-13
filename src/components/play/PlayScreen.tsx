@@ -24,6 +24,7 @@ import {
   type ZenSize,
   type ZenSubtlety,
 } from "@/engine";
+import { roundId, updateRound, useRounds } from "@/state/rounds";
 import { useProfile } from "@/state/profile";
 import { hapticDrop, hapticSolve } from "@/lib/haptics";
 import { playSound } from "@/lib/sound";
@@ -106,7 +107,23 @@ export default function PlayScreen({
   const recordSolve = useProfile((s) => s.recordSolve);
   useWebPlayGuard();
 
-  const [round, setRound] = useState<Round>({ phase: "revealing", board: null, placement: null });
+  const params = useMemo((): Record<string, string> => {
+    if (kind === "level") return { mode: kind, n: String(level), journey: grid ?? "grow" };
+    if (kind === "today") return { mode: kind };
+    if (kind === "zen" && size) return { mode: "zen", size, subtlety: subtlety ?? "subtle", v: String(zenNonce) };
+    const dimensions = { cols: String(previewPuzzle.cols), rows: String(previewPuzzle.rows) };
+    if (kind === "zen") return { mode: "endless", ...dimensions, sub: subtlety ?? "subtle", v: String(zenNonce) };
+    return { mode: kind, ...dimensions, id: boardId ?? studioId ?? "" };
+  }, [kind, level, grid, size, subtlety, zenNonce, previewPuzzle.cols, previewPuzzle.rows, boardId, studioId]);
+  const [saved] = useState(() => {
+    const id = roundId(previewPuzzle, params, previewDate);
+    return useRounds.getState().find(r => r.id === id && r.placement.length === previewPuzzle.colors.length);
+  });
+  const [round, setRound] = useState<Round>(() => saved ? {
+    phase: "playing",
+    board: { puzzle: previewPuzzle, cornerAssist: saved.cornerAssist, dateISO: previewDate },
+    placement: saved.placement,
+  } : { phase: "revealing", board: null, placement: null });
   // Profile sync can regenerate the route's puzzle. Keep the board the
   // player started with until they navigate to a different one.
   const { puzzle, cornerAssist, dateISO } =
@@ -119,10 +136,14 @@ export default function PlayScreen({
     [cornerAssist, puzzle.cols, puzzle.rows],
   );
 
-  const [moves, setMoves] = useState(0);
+  const id = useMemo(() => roundId(puzzle, params, dateISO), [puzzle, params, dateISO]);
+  const save = useCallback((tiles: number[], count: number) => {
+    void updateRound(id, { id, params, dateISO, title, placement: tiles, moves: count, cornerAssist });
+  }, [id, params, dateISO, title, cornerAssist]);
+  const [moves, setMoves] = useState(saved?.moves ?? 0);
   const [celebrateOrigin, setCelebrateOrigin] = useState<number | null>(null);
   const [sheetVisible, setSheetVisible] = useState(false);
-  const [hintVisible, setHintVisible] = useState(true);
+  const [hintVisible, setHintVisible] = useState(!saved);
   const recorded = useRef(false);
 
   const startShuffle = useCallback(() => {
@@ -148,6 +169,7 @@ export default function PlayScreen({
 
   const handleSolved = useCallback(
     (originCell: number, moveCount: number) => {
+      void updateRound(id);
       setCelebrateOrigin(originCell);
       setRound((current) => ({ ...current, phase: "solved", placement: null }));
       hapticSolve();
@@ -172,7 +194,7 @@ export default function PlayScreen({
       // Let the seams close and the finished gradient breathe before the sheet.
       setTimeout(() => setSheetVisible(true), reduceMotion ? 700 : 2100);
     },
-    [kind, level, dateISO, size, subtlety, studioId, grid, zenNonce, boardId, boardName, onSolved, recordSolve, reduceMotion],
+    [id, kind, level, dateISO, size, subtlety, studioId, grid, zenNonce, boardId, boardName, onSolved, recordSolve, reduceMotion],
   );
 
   const onSwap = useCallback(
@@ -187,10 +209,11 @@ export default function PlayScreen({
         // Look-alike tiles count; settle them home so the finished board is exact.
         handleSolved(to, moves + 1);
       } else {
+        save(next, moves + 1);
         setRound((current) => ({ ...current, placement: next }));
       }
     },
-    [phase, placement, moves, handleSolved, labs],
+    [phase, placement, moves, handleSolved, labs, save],
   );
 
   /** Rescue action: place the four corners, free of charge. */
@@ -204,18 +227,20 @@ export default function PlayScreen({
     if (isSolvedBy(next, labs)) {
       handleSolved(cornerCells(puzzle.cols, puzzle.rows)[0], moves);
     } else {
+      save(next, moves);
       setRound((current) => ({ ...current, placement: next }));
     }
-  }, [phase, placement, puzzle.cols, puzzle.rows, handleSolved, moves, labs]);
+  }, [phase, placement, puzzle.cols, puzzle.rows, handleSolved, moves, labs, save]);
 
   const restart = useCallback(() => {
+    void updateRound(id);
     recorded.current = false;
     setSheetVisible(false);
     setCelebrateOrigin(null);
     setMoves(0);
     setHintVisible(true);
     setRound((current) => ({ ...current, phase: "revealing", placement: null }));
-  }, []);
+  }, [id]);
 
   return (
     <SafeAreaView style={styles.safe}>

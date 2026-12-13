@@ -28,7 +28,7 @@ export interface BoardPreview {
   rows: number;
 }
 
-const SUBTLETIES: Array<{ id: ZenSubtlety; label: string }> = [
+const SUBTLETIES: { id: ZenSubtlety; label: string }[] = [
   { id: "gentle", label: "clear" },
   { id: "subtle", label: "soft" },
   { id: "ethereal", label: "whisper" },

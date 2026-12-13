@@ -125,10 +125,10 @@ check("double-click on the HUD title selects nothing", (await selection()) === "
 
 // A touch that begins in the screen-edge band is cancelled before it can become a swipe…
 const midY = board.y + board.height / 2;
-check("touch at the left screen edge is cancelled", (await preventedAt([board.x - 7, midY])) === true);
+check("touch at the left screen edge is cancelled", (await preventedAt([4, midY])) === true);
 check(
   "touch at the right screen edge is cancelled",
-  (await preventedAt([board.x + board.width + 4, midY])) === true,
+  (await preventedAt([PHONE.viewport.width - 4, midY])) === true,
 );
 check("touch away from the edges is left alone", (await preventedAt(title.center)) === false);
 
@@ -139,7 +139,7 @@ check("back button reaches into the guarded band", backCorner[0] < EDGE);
 // …and tiles at the edge still play. (First column, second row — the corners are anchors.)
 const edgeCell = await cell(COLS);
 const edgeGrab = [edgeCell.x + 5, edgeCell.y + edgeCell.height / 2];
-check("edge tile reaches into the guarded band", edgeGrab[0] < EDGE);
+check("tiles stay outside both gesture bands", board.x >= EDGE && board.x + board.width <= PHONE.viewport.width - EDGE);
 await tap(edgeGrab); // skips the reveal
 const started = await page.getByText(/drag, or tap two tiles/).waitFor({ timeout: 5000 }).then(() => true, () => false);
 check("tap on an edge tile starts the round", started);
@@ -160,6 +160,13 @@ await drag(edgeGrab, center(await cell(COLS + 1)));
 movesSoFar += 1;
 check("drag of an edge tile still swaps", (await moves()) === movesSoFar);
 
+const tileColors = () => page.locator('[data-testid^="tile-"]').evaluateAll(tiles =>
+  tiles.map(t => [t.dataset.testid, getComputedStyle(t).backgroundColor]).sort().join("|"));
+const before = await tileColors();
+await page.reload();
+await page.getByText("1 move", { exact: true }).waitFor({ timeout: 5000 });
+check("reload restores every tile and the move count", await tileColors() === before && await moves() === 1);
+
 // --- Leaving ---------------------------------------------------------------
 check("touch on the back button is left alone", (await preventedAt(backCorner)) === false);
 const leftPuzzle = await page.waitForURL(`${BASE}/`, { timeout: 5000 }).then(() => true, () => false);
@@ -178,6 +185,10 @@ const off = await page.evaluate(() => {
 check("guard is off again once the board is gone", off.overscroll === "auto" && off.selectable === "auto");
 check("edge touches are left alone off the board", (await preventedAt([3, 12])) === false);
 check("…without nudging the home screen", page.url() === `${BASE}/`);
+
+await page.getByRole("button", { name: /resume.*endless/i }).click();
+await page.getByText("1 move", { exact: true }).waitFor({ timeout: 5000 });
+check("resume reopens the same Endless puzzle", await tileColors() === before && await moves() === 1);
 
 // --- First run: the tutorial board is guarded too ---------------------------
 const fresh = await (await browser.newContext(PHONE)).newPage();

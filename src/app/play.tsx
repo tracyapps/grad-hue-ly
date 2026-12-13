@@ -73,17 +73,16 @@ export default function PlayRoute() {
   const exit = useCallback(() => (router.canGoBack() ? router.back() : router.replace("/")), []);
 
   // Community boards may need a network fetch (deep links, "next" pages).
-  const [remote, setRemote] = useState<CommunityBoard | null | "loading">(
-    mode === "community" ? "loading" : null,
-  );
+  const [result, setResult] = useState<{ id: string; board: CommunityBoard | null }>();
+  const remote = result && result.id === p.id ? result.board : p.id ? "loading" : null;
   useEffect(() => {
     if (mode !== "community" || !p.id) return;
     let live = true;
-    setRemote("loading");
+    const id = p.id;
     void useCommunity
       .getState()
       .get(p.id)
-      .then((b) => live && setRemote(b));
+      .then((b) => live && setResult({ id, board: b }));
     return () => {
       live = false;
     };
@@ -213,7 +212,7 @@ export default function PlayRoute() {
   if (!source) {
     return (
       <View style={styles.center}>
-        <Text style={styles.text}>this board isn't available any more</Text>
+        <Text style={styles.text}>this board isn’t available any more</Text>
         <Pressable accessibilityRole="button" onPress={() => router.replace(isCommunity ? "/community" : "/studio")}>
           <Text style={styles.link}>{isCommunity ? "back to the community" : "back to the studio"}</Text>
         </Pressable>

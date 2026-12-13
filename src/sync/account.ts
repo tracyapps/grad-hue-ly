@@ -7,6 +7,7 @@
  */
 
 import { create } from "zustand";
+import { clearRounds } from "@/state/rounds";
 import { useProfile, type SyncedKey } from "@/state/profile";
 import { useStudio, type StudioGradient } from "@/state/studio";
 import { accountsAvailable, apiToken, currentUser, sendCode, signOut, verifyCode } from "./auth";
@@ -146,6 +147,7 @@ export const useAccount = create<AccountState>()((set, get) => ({
   deleteData: async () => {
     try {
       await api("/api/me", { method: "DELETE", auth: true });
+      await clearRounds();
       await get().signOut();
       return null;
     } catch (e) {

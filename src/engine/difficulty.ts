@@ -63,7 +63,7 @@ const CHAPTER_NAMES = [
 ] as const;
 
 function roman(n: number): string {
-  const table: Array<[number, string]> = [
+  const table: [number, string][] = [
     [10, "X"],
     [9, "IX"],
     [5, "V"],
@@ -101,7 +101,7 @@ export function chapterMood(level: number): Mood {
 }
 
 /** Board sizes in order of tile count. */
-export const SIZE_LADDER: ReadonlyArray<readonly [number, number]> = [
+export const SIZE_LADDER: readonly (readonly [number, number])[] = [
   [4, 4],
   [4, 5],
   [5, 5],
@@ -210,7 +210,7 @@ export function zenParams(opts: ZenOptions = {}): PuzzleParams {
 export const SIZE_LIMITS = { minSide: 3, maxCols: 14, maxRows: 20 } as const;
 
 /** Popular sizes, in order of tile count. */
-export const SIZE_PRESETS: ReadonlyArray<readonly [number, number]> = [
+export const SIZE_PRESETS: readonly (readonly [number, number])[] = [
   [5, 6],
   [6, 8],
   [7, 9],

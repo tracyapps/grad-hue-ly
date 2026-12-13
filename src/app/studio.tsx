@@ -138,7 +138,7 @@ function surpriseCorners(seed: number): string[] {
   return surpriseCornersV2(seed).map(labToHex);
 }
 
-const HUE_NAMES: Array<[number, string]> = [
+const HUE_NAMES: [number, string][] = [
   [20, "rose"], [45, "coral"], [70, "amber"], [100, "gold"], [125, "lime"],
   [155, "green"], [185, "jade"], [215, "teal"], [245, "azure"], [275, "blue"],
   [300, "violet"], [325, "plum"], [350, "magenta"], [361, "rose"],
@@ -190,7 +190,7 @@ function readability(labs: Lab[], cols: number, rows: number): Readability {
  */
 function PortalIntoView({ children }: { children: React.ReactNode }) {
   // Web-only escape hatch: the RN View's ref exposes the underlying DOM node.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
   const hostRef = useRef<any>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
 
@@ -753,7 +753,7 @@ function StudioWeb() {
           )}
           {gradients.length > 0 && (
             <Text style={styles.libraryHint}>
-              thumbnails show the {grid.label} board — change the size under "as tiles" to compare at any difficulty
+              thumbnails show the {grid.label} board — change the size under “as tiles” to compare at any difficulty
             </Text>
           )}
         </ScrollView>

@@ -162,7 +162,7 @@ export default function Community() {
           }
           ListFooterComponent={
             loading && boards.length > 0 ? <ActivityIndicator color={palette.textDim} /> : next === null && boards.length > 0 ? (
-              <Text style={styles.empty}>that's everything — for now</Text>
+              <Text style={styles.empty}>that’s everything — for now</Text>
             ) : undefined
           }
         />

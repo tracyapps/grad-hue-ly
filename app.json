@@ -3,14 +3,20 @@
     "name": "grad[hue]ly",
     "slug": "gradhuely",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "gradhuely",
     "userInterfaceStyle": "dark",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.gradhuely.app",
+      "supportsTablet": true,
+      "icon": "./assets/images/icon.png",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.gradhuely.app",
       "adaptiveIcon": {
         "backgroundColor": "#101114",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

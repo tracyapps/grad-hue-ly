@@ -22,7 +22,7 @@ export interface SyncedProfile {
   bestMoves: Record<number, number>;
   zenNonce: number;
   today: Record<string, { solved: boolean; moves: number }>;
-  gallery: Array<{ key: string; solvedAt: number; [k: string]: unknown }>;
+  gallery: { key: string; solvedAt: number; [k: string]: unknown }[];
   onboarded: boolean;
 }
 

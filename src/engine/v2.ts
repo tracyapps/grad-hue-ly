@@ -86,11 +86,11 @@ export type V2Shape = "sweep" | "corners" | "angled" | "warped" | "ribbon";
  * the generator.
  */
 export interface BoardLayout {
-  cells: Array<{ x: number; y: number; u: number; v: number }>;
-  adj: Array<[number, number]>;
-  near: Array<[number, number]>;
+  cells: { x: number; y: number; u: number; v: number }[];
+  adj: [number, number][];
+  near: [number, number][];
   /** Straight runs of four touching cells, for the crease check. */
-  lines: Array<[number, number, number, number]>;
+  lines: [number, number, number, number][];
 }
 
 const rectCache = new Map<string, BoardLayout>();
@@ -448,7 +448,7 @@ function smoothDial(raw: Lab[], L: BoardLayout, step: number, F: Lab[]): Lab[] {
   });
   const at = (i: number, t: number) => (t <= 1 ? mix(F[i], S[i], t) : mix(S[i], C[i], t - 1));
   const limit = creaseLimit(step);
-  const pairs: Array<[number, number, number]> = [
+  const pairs: [number, number, number][] = [
     ...L.adj.map(([i, j]) => [i, j, V2.eyeCutoff] as [number, number, number]),
     ...L.near.map(([i, j]) => [i, j, V2.eyeCutoff * V2.nearFactor] as [number, number, number]),
   ];

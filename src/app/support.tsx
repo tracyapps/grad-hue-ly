@@ -11,7 +11,7 @@ import GradientBackdrop from "@/components/GradientBackdrop";
 import ScreenHeader from "@/components/ScreenHeader";
 import { brand, palette, radius, spacing, type as typeScale, trackedUpper } from "@/theme";
 
-const WAYS: Array<{ app: string; handle: string; url: string; color: string }> = [
+const WAYS: { app: string; handle: string; url: string; color: string }[] = [
   { app: "Cash App", handle: "$therealtapps", url: "https://cash.app/$therealtapps", color: brand.hue[0] },
   { app: "Venmo", handle: "@tracyapps", url: "https://venmo.com/u/tracyapps", color: brand.hue[1] },
   { app: "PayPal", handle: "@tapps", url: "https://www.paypal.com/paypalme/tapps", color: brand.hue[2] },
@@ -51,11 +51,11 @@ export default function Support() {
 
           <View style={styles.card}>
             <Text style={styles.p}>
-              grad[hue]ly is made by one person. it's free to play — no ads, no trackers, no paywalls, no “pro”
-              version — and i'd like to keep it that way.
+              grad[hue]ly is made by one person. it’s free to play — no ads, no trackers, no paywalls, no “pro”
+              version — and i’d like to keep it that way.
             </Text>
             <Text style={styles.p}>
-              if it's given you a calm minute or two and you have a little extra, a tip helps with the hosting and
+              if it’s given you a calm minute or two and you have a little extra, a tip helps with the hosting and
               the household: rent, food for the cat, the occasional desk snack.
             </Text>
             <Text style={[styles.p, styles.strong]}>pick any amount in the app. always optional, always appreciated.</Text>
@@ -79,7 +79,7 @@ export default function Support() {
               other ways to help
             </Text>
             <Text style={styles.p}>
-              share a board you made in the studio, send the game to a friend who'd like it, or write in with an idea
+              share a board you made in the studio, send the game to a friend who’d like it, or write in with an idea
               or a bug — it all helps.
             </Text>
             <Out url="mailto:hue@gradhuely.com" label="Email hue@gradhuely.com">
