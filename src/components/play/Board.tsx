@@ -295,6 +295,11 @@ export default function Board({
   const ghostX = useSharedValue(0);
   const ghostY = useSharedValue(0);
   const hoverCell = useSharedValue(-1);
+  // Where the pointer went DOWN. Recorded in onBegin because on web the pan's
+  // translation only counts from activation, so (x - translation) in onStart
+  // lands on whatever tile a fast mouse had already reached.
+  const downX = useSharedValue(0);
+  const downY = useSharedValue(0);
   const [ghost, setGhost] = useState<{ cell: number; tile: number } | null>(null);
 
   const cellFromPoint = useCallback(
@@ -320,19 +325,22 @@ export default function Board({
     () =>
       Gesture.Pan()
         .minDistance(6)
-        .onStart((e) => {
+        .onBegin((e) => {
+          "worklet";
+          downX.set(e.x);
+          downY.set(e.y);
+        })
+        .onStart(() => {
           "worklet";
           if (!canPlay) return;
-          // Start from where the finger went DOWN, not where the pan
+          // Start from where the pointer went DOWN, not where the pan
           // activated, so a quick flick still grabs the intended tile.
-          const sx = e.x - e.translationX;
-          const sy = e.y - e.translationY;
-          const cell = cellFromPoint(sx, sy);
+          const cell = cellFromPoint(downX.value, downY.value);
           if (cell < 0 || lockedFlags[cell]) return;
           dragCell.set(cell);
-          ghostX.set(e.x);
-          ghostY.set(e.y);
-          hoverCell.set(cellFromPoint(e.x, e.y));
+          ghostX.set(downX.value);
+          ghostY.set(downY.value);
+          hoverCell.set(cell);
           runOnJS(beginGhost)(cell, placement[cell]);
         })
         .onUpdate((e) => {
@@ -371,6 +379,8 @@ export default function Board({
       ghostX,
       ghostY,
       hoverCell,
+      downX,
+      downY,
       beginGhost,
       endGhost,
       onSwap,
