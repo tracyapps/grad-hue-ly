@@ -21,6 +21,7 @@ import {
   type ZenSize,
   type ZenSubtlety,
 } from "@/engine";
+import { GALLERY_CAP } from "@/sync/merge";
 
 export type PlayKind = "level" | "today" | "zen" | "studio" | "community";
 
@@ -128,8 +129,6 @@ export type SyncedKey =
   | "today"
   | "gallery"
   | "onboarded";
-
-const GALLERY_CAP = 200;
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);

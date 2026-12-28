@@ -37,6 +37,14 @@ describe("profile merge", () => {
     ]);
   });
 
+  it("keeps every solve well past 200", () => {
+    const solves = (from: number) =>
+      Array.from({ length: 600 }, (_, i) => ({ key: `zen:${from + i}`, solvedAt: from + i }));
+    const m = mergeProfile(base({ gallery: solves(300) }), base({ gallery: solves(0) }));
+    expect(m.gallery).toHaveLength(900);
+    expect(m.gallery.at(-1)?.key).toBe("zen:0");
+  });
+
   it("a solved Today beats an unsolved one", () => {
     const a = base({ today: { "2026-11-10": { solved: true, moves: 30 } } });
     const b = base({ today: { "2026-11-10": { solved: true, moves: 22 }, "2026-11-09": { solved: true, moves: 9 } } });
@@ -76,6 +84,16 @@ describe("studio merge", () => {
     expect(m.gradients.map((g) => g.id).sort()).toEqual(["a", "b", "d"]);
     expect(m.gradients.find((g) => g.id === "a")?.name).toBe("renamed here");
     expect(m.deleted).toEqual({ c: 40 });
+  });
+});
+
+describe("studio library size", () => {
+  it("keeps creations past 100", () => {
+    const some = (from: number) => ({
+      gradients: Array.from({ length: 100 }, (_, i) => ({ id: `g${from + i}`, createdAt: from + i })),
+      deleted: {},
+    });
+    expect(mergeStudio(some(0), some(100)).gradients).toHaveLength(200);
   });
 });
 

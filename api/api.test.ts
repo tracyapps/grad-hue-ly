@@ -11,6 +11,7 @@ import * as me from "./me";
 import * as boards from "./boards";
 import * as profile from "./profile";
 import * as solve from "./board-solve";
+import { GALLERY_CAP, STUDIO_CAP } from "../src/sync/merge";
 
 const ISSUER = "https://auth.test";
 let db: PGlite;
@@ -195,6 +196,36 @@ describe("profile sync", () => {
     expect((await r.json()).data).toEqual({ v: 1, level: 7 });
     r = await profile.GET(await req("GET", "/api/profile", { user: "u2" }));
     expect((await r.json()).data).toBe(null);
+  });
+
+  it("has room for a full gallery and a full studio library", async () => {
+    const solvedAt = Date.now();
+    const data = {
+      v: 1,
+      profile: {
+        bestMoves: Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [i + 1, 120])),
+        gallery: Array.from({ length: GALLERY_CAP }, (_, i) => {
+          // community solves are the biggest entries
+          const boardId = `b${i}`.padEnd(12, "0");
+          return {
+            key: `community:${boardId}:10x14`, kind: "community", grid: "10x14",
+            boardId, boardName: "a fairly long board name", solvedAt, moves: 140,
+          };
+        }),
+      },
+      studio: {
+        gradients: Array.from({ length: STUDIO_CAP }, (_, i) => ({
+          id: `g${i}`, name: "a fairly long board name", kind: "corners", createdAt: solvedAt, updatedAt: solvedAt,
+          canonical: Array(216).fill("#e5b95c"), corners: CORNERS, sharedId: "abcdefabcdef",
+          recipe: { shape: "corners", colors: CORNERS, vivid: 0.5, angle: 45, tilt: 0.25, bend: 0.5, across: true },
+        })),
+        deleted: {},
+      },
+    };
+    const r = await profile.PUT(await req("PUT", "/api/profile", { user: "u1", body: { data } }));
+    expect(r.status).toBe(200);
+    const back = await (await profile.GET(await req("GET", "/api/profile", { user: "u1" }))).json();
+    expect(back.data.profile.gallery).toHaveLength(GALLERY_CAP);
   });
 });
 

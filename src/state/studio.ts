@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { bilinearField, hexToLab, recipeField, resampleField, type Lab, type Recipe } from "@/engine";
+import { STUDIO_CAP } from "@/sync/merge";
 
 export const CANONICAL_COLS = 12;
 export const CANONICAL_ROWS = 18;
@@ -52,8 +53,6 @@ interface StudioState {
   remove: (id: string) => void;
 }
 
-const GRADIENT_CAP = 100;
-
 export const useStudio = create<StudioState>()(
   persist(
     (set, get) => ({
@@ -65,7 +64,7 @@ export const useStudio = create<StudioState>()(
         set({
           gradients: [{ ...g, id, createdAt: Date.now() }, ...get().gradients].slice(
             0,
-            GRADIENT_CAP,
+            STUDIO_CAP,
           ),
         });
         return id;
