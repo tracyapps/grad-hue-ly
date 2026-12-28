@@ -10,7 +10,9 @@ import { sql } from "./_lib/db";
 import { userIdFrom } from "./_lib/auth";
 import { cors, json } from "./_lib/http";
 
-const MAX_BYTES = 512 * 1024;
+// Room for a full gallery (GALLERY_CAP) plus a full Studio library
+// (STUDIO_CAP), while staying under the 1 MB check on profiles.data.
+const MAX_BYTES = 960 * 1024;
 
 export function OPTIONS(request: Request): Response {
   return new Response(null, { status: 204, headers: cors(request) });

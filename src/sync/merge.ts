@@ -45,8 +45,14 @@ export interface Snapshot {
   studio: SyncedStudio;
 }
 
-const GALLERY_CAP = 200;
-const STUDIO_CAP = 100;
+/**
+ * How many solved boards and Studio creations are kept (the oldest drop off
+ * past this). The stores use the same numbers, so play and sync can't
+ * disagree. Together they must fit the 1 MB check on profiles.data: raising
+ * either means a migration first, then MAX_BYTES in api/profile.ts.
+ */
+export const GALLERY_CAP = 2000;
+export const STUDIO_CAP = 200;
 
 export function mergeProfile(local: SyncedProfile, remote: SyncedProfile): SyncedProfile {
   const bestMoves: Record<number, number> = { ...remote.bestMoves };
