@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeProfile, mergeSnapshots, mergeStudio, type Snapshot, type SyncedProfile } from "./merge";
+import { GALLERY_CAP, mergeProfile, mergeSnapshots, mergeStudio, restoreGallery, type Snapshot, type SyncedProfile } from "./merge";
 
 const base = (over: Partial<SyncedProfile> = {}): SyncedProfile => ({
   worldSeed: 1,
@@ -60,6 +60,38 @@ describe("profile merge", () => {
     const once = mergeProfile(a, b);
     expect(mergeProfile(once, b)).toEqual(once);
     expect(mergeProfile(once, once)).toEqual(once);
+  });
+});
+
+describe("restoring dropped gallery cards", () => {
+  const earned = base({
+    bestMoves: { 1: 9, 2: 14, 7: 30 },
+    today: { "2026-11-11": { solved: true, moves: 40 }, "2026-11-12": { solved: false, moves: 3 } },
+    gallery: [{ key: "level:7:8x11", kind: "level", level: 7, grid: "8x11", solvedAt: 2e12, moves: 31 }],
+  });
+
+  it("brings back solved levels and Today boards, oldest last, without duplicates", () => {
+    const g = restoreGallery(earned);
+    expect(g.map((c) => c.key)).toEqual(["level:7:8x11", "today:2026-11-11", "level:2", "level:1"]);
+    expect(g[2]).toMatchObject({ kind: "level", level: 2, moves: 14 });
+    expect(g[1]).toMatchObject({ kind: "today", dateISO: "2026-11-11", moves: 40 });
+    expect(restoreGallery({ ...earned, gallery: g })).toEqual(g);
+  });
+
+  it("happens on sync, and a real card replaces its stand-in", () => {
+    const restored = mergeProfile(earned, base());
+    expect(restored.gallery).toHaveLength(4);
+    const real = { key: "level:2:5x6", kind: "level", level: 2, grid: "5x6", solvedAt: 1.9e12, moves: 14 };
+    const keys = mergeProfile(restored, base({ gallery: [real] })).gallery.map((c) => c.key);
+    expect(keys).toContain("level:2:5x6");
+    expect(keys).not.toContain("level:2");
+  });
+
+  it("never pushes out a real card", () => {
+    const full = Array.from({ length: GALLERY_CAP }, (_, i) => ({ key: `zen:${i}`, solvedAt: 2e12 + i }));
+    const g = restoreGallery({ ...earned, gallery: full });
+    expect(g).toHaveLength(GALLERY_CAP);
+    expect(g.every((c) => c.key.startsWith("zen:"))).toBe(true);
   });
 });
 

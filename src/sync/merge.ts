@@ -6,7 +6,8 @@
  *   level, counters, zen nonce → the larger
  *   best moves                 → the smaller per level
  *   today                      → solved wins, fewest moves kept
- *   gallery                    → union by key, newest solve kept
+ *   gallery                    → union by key, newest solve kept; cards an
+ *                                older, smaller limit dropped are rebuilt
  *   studio gradients           → union by id, newest edit kept, deletions
  *                                remembered so they don't come back
  *   world seed                 → the account's (first device to sign in)
@@ -54,6 +55,33 @@ export interface Snapshot {
 export const GALLERY_CAP = 2000;
 export const STUDIO_CAP = 200;
 
+/** Rebuilt journey cards have no solve date, so solvedAt is their level number: always oldest, in order. */
+const isStandIn = (g: SyncedProfile["gallery"][number]) => g.kind === "level" && g.solvedAt === g.level;
+
+/**
+ * The gallery used to keep only 200 boards. Every solved level and Today board
+ * is still on record (bestMoves, today), so any that has no card gets one.
+ * The size a level was played at wasn't recorded: those cards carry no grid
+ * and show the level's standard size. Safe to repeat.
+ */
+export function restoreGallery(p: Pick<SyncedProfile, "bestMoves" | "today" | "gallery">): SyncedProfile["gallery"] {
+  const real = p.gallery.filter((g) => !isStandIn(g));
+  const levels = new Set(real.filter((g) => g.kind === "level").map((g) => g.level));
+  const keys = new Set(real.map((g) => g.key));
+  const restored: SyncedProfile["gallery"] = [];
+  for (const [k, moves] of Object.entries(p.bestMoves)) {
+    const level = Number(k);
+    if (!levels.has(level)) restored.push({ key: `level:${level}`, kind: "level", level, solvedAt: level, moves });
+  }
+  for (const [dateISO, t] of Object.entries(p.today)) {
+    const key = `today:${dateISO}`;
+    if (t.solved && !keys.has(key)) {
+      restored.push({ key, kind: "today", dateISO, solvedAt: Date.parse(dateISO), moves: t.moves });
+    }
+  }
+  return [...real, ...restored].sort((a, b) => b.solvedAt - a.solvedAt).slice(0, GALLERY_CAP);
+}
+
 export function mergeProfile(local: SyncedProfile, remote: SyncedProfile): SyncedProfile {
   const bestMoves: Record<number, number> = { ...remote.bestMoves };
   for (const [k, v] of Object.entries(local.bestMoves)) {
@@ -74,9 +102,7 @@ export function mergeProfile(local: SyncedProfile, remote: SyncedProfile): Synce
     const prev = byKey.get(item.key);
     if (!prev || item.solvedAt > prev.solvedAt) byKey.set(item.key, item);
   }
-  const gallery = [...byKey.values()]
-    .sort((a, b) => b.solvedAt - a.solvedAt)
-    .slice(0, GALLERY_CAP);
+  const gallery = restoreGallery({ bestMoves, today, gallery: [...byKey.values()] });
 
   return {
     worldSeed: remote.worldSeed,

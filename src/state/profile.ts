@@ -21,7 +21,7 @@ import {
   type ZenSize,
   type ZenSubtlety,
 } from "@/engine";
-import { GALLERY_CAP } from "@/sync/merge";
+import { GALLERY_CAP, restoreGallery } from "@/sync/merge";
 
 export type PlayKind = "level" | "today" | "zen" | "studio" | "community";
 
@@ -231,9 +231,15 @@ export const useProfile = create<ProfileState>()(
       migrate: (persisted) => persisted as ProfileState,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<ProfileState>;
+        const { bestMoves, today, gallery } = { ...current, ...p };
         return {
           ...current,
           ...p,
+          gallery: restoreGallery({
+            bestMoves,
+            today,
+            gallery: gallery as unknown as Parameters<typeof restoreGallery>[0]["gallery"],
+          }) as unknown as GalleryItem[],
           settings: {
             ...DEFAULT_SETTINGS,
             ...(p.settings ?? {}),
